@@ -1,5 +1,6 @@
 import { AppError } from './errors';
 import { isoDay } from './dates';
+import { BLURRY, enhance, findCorners, sharpness, straighten, type Corners, type Pixels } from './board';
 
 /** Photo prête à partir : original allégé (environ 300 Ko) et miniature (environ 30 Ko). */
 export interface Prepared {
@@ -9,6 +10,8 @@ export interface Prepared {
   height: number;
   takenOn: string;
   takenAt: number;
+  /** Photo sans doute trop floue pour être lue. */
+  blurry?: boolean;
 }
 
 const FULL_SIDE = 2048;
@@ -147,9 +150,45 @@ export async function prepare(file: Blob & { lastModified?: number }, fromGaller
     : now;
   const src = await decode(file);
   try {
-    return { ...(await encode(src)), takenAt, takenOn: isoDay(takenAt) };
+    const blurry = sharpness(pixels(draw(src, 1024))) < BLURRY;
+    return { ...(await encode(src)), takenAt, takenOn: isoDay(takenAt), blurry };
   } finally {
     close(src);
+  }
+}
+
+const pixels = (c: HTMLCanvasElement): Pixels => c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+
+/** Coins du tableau, si ses bords sont nets. */
+export async function detect(full: ArrayBuffer): Promise<Corners | null> {
+  const src = await decode(new Blob([full], { type: 'image/jpeg' }));
+  try {
+    return findCorners(pixels(draw(src, 240)));
+  } finally {
+    close(src);
+  }
+}
+
+/** Redresse selon les coins (null = garder le cadre) et renforce le contraste. */
+export async function adjust(full: ArrayBuffer, corners: Corners | null, contrast: boolean) {
+  const src = await decode(new Blob([full], { type: 'image/jpeg' }));
+  let img: Pixels;
+  try {
+    img = pixels(draw(src, FULL_SIDE));
+  } finally {
+    close(src);
+  }
+  if (corners) img = straighten(img, corners);
+  if (contrast) img = enhance(img);
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext('2d')!.putImageData(new ImageData(img.data as ImageDataArray, img.width, img.height), 0, 0);
+  const out = await createImageBitmap(c);
+  try {
+    return await encode(out);
+  } finally {
+    out.close();
   }
 }
 

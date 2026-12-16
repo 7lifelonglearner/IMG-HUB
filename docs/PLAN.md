@@ -33,7 +33,7 @@ Caméra au premier usage, photos choisies à l'import, stockage local. Ni micro,
 ## Étapes
 
 1. **V1, faite :** classe, matières, salons, photo et import, envoi différé, galerie, favoris, recherche, droits, corbeille, PDF, copie Drive.
-2. **V2 :** matière proposée selon l'emploi du temps, redressement du tableau et contraste, alerte photo floue, « ce que j'ai raté », commentaires, boutons « illisible » et « il manque une photo », signalement, notifications, téléchargement d'un salon entier pour le lire hors connexion.
+2. **V2, faite :** matière proposée selon l'emploi du temps, redressement du tableau et contraste, alerte photo floue, « ce que j'ai raté », commentaires, boutons « illisible » et « il manque une photo », signalement, notifications, téléchargement d'un salon entier pour le lire hors connexion.
 3. **V3 :** doublons, fusion de salons, autres classes, recherche dans le texte des photos, export complet de fin d'année.
 
 Hors périmètre : la messagerie (WhatsApp le fait déjà) et la publication sur les stores.

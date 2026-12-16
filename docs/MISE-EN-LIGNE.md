@@ -5,7 +5,7 @@ Compte une demi-heure, sur PC. Aucune carte bancaire n'est demandée.
 ## 1. Créer la base sur Supabase
 
 1. Sur [supabase.com](https://supabase.com), crée un compte puis un projet **img-hub**. Région conseillée : Europe de l'Ouest (Paris), la plus proche du Sénégal. Garde le mot de passe de la base de côté.
-2. Ouvre **SQL Editor**, colle tout le fichier [`supabase/migrations/20261216130000_v1.sql`](../supabase/migrations/20261216130000_v1.sql), puis **Run**. Le message attendu est « Success. No rows returned ».
+2. Ouvre **SQL Editor**, colle tout le fichier [`supabase/migrations/20261216130000_v1.sql`](../supabase/migrations/20261216130000_v1.sql), puis **Run**. Le message attendu est « Success. No rows returned ». Recommence ensuite avec [`20261216160000_v2.sql`](../supabase/migrations/20261216160000_v2.sql), **dans cet ordre**.
 3. Va dans **Authentication > Sign In / Providers > Email** :
    - désactive **Confirm email** (les étudiants ont un pseudo, pas d'e-mail, donc rien à confirmer) ;
    - mets la longueur minimale du mot de passe à **8**.
@@ -50,6 +50,19 @@ update private.settings set open_classes = true;
 
 Suis [drive/LISEZMOI.md](../drive/LISEZMOI.md). Fais-le avant d'atteindre 1 Go de photos. Le script évite aussi la mise en pause du projet : Supabase endort les projets gratuits après une semaine sans activité.
 
+## 6. Activer les notifications (facultatif)
+
+1. Dans Supabase : **Edge Functions > Deploy a new function > Via Editor**. Nom : `notifier`, exactement.
+2. Remplace le code proposé par celui de [`supabase/functions/notifier/index.ts`](../supabase/functions/notifier/index.ts), puis déploie.
+3. Dans les réglages de la fonction, désactive **Verify JWT**. C'est sans risque : la fonction ne reçoit aucun contenu, elle envoie seulement ce que la base a déjà préparé.
+4. Dans l'appli : **Classe > Notifications > Activer sur cet appareil**. La première activation crée les clés toute seule.
+
+Sur iPhone, il faut iOS 16.4 ou plus et l'appli ajoutée à l'écran d'accueil.
+
+## 7. Remplir l'emploi du temps
+
+Page **Classe > Emploi du temps**, une seule fois. Pendant un cours, l'appli propose alors sa matière dès la prise de photo.
+
 ## À dire à la classe
 
 - **iPhone** : ouvrir le lien dans Safari, **Partager > Sur l'écran d'accueil**, puis se connecter depuis l'icône. L'appli installée ne partage pas la connexion de Safari.
@@ -62,6 +75,8 @@ Suis [drive/LISEZMOI.md](../drive/LISEZMOI.md). Fais-le avant d'atteindre 1 Go d
 | « Réglage Supabase à corriger : désactive Confirm email » | Étape 1.3. Supprime ensuite le compte dans Authentication > Users et recommence. |
 | « Trop de demandes depuis ce réseau » | Étape 1.4, ou passer en données mobiles. |
 | « Le serveur ne répond pas » pour tout le monde | Le projet est peut-être en pause : tableau de bord Supabase, **Restore project**. |
+| Page blanche, ou message « Réglage à corriger » | **Settings > Pages > Source** est resté sur « Deploy from a branch » : choisis **GitHub Actions**, puis relance « Vérifier et publier ». |
+| « La base n'est pas à jour » | Le fichier `_v2.sql` n'a pas été collé (étape 1.2). |
 | La publication échoue à l'étape « publier » | Étape 3.1 oubliée. |
 | Un étudiant a oublié son mot de passe | Page Classe, son nom, **Code de secours**. |
 | Les délégués ont tous perdu leur accès | SQL Editor : `update public.memberships set role = 'delegue' where user_id = (select id from public.profiles where pseudo = 'ton.pseudo');` |

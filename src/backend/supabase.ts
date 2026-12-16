@@ -3,7 +3,7 @@ import { config, appUrl } from '../config';
 import { AppError, OFFLINE, fromCode } from '../lib/errors';
 import { pseudoOf } from '../lib/text';
 import type {
-  Backend, ClassData, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject,
+  Backend, ClassData, Note, NoteDraft, PushTarget, Slot, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject,
 } from './types';
 
 // Les comptes à pseudo ont une adresse fictive : .invalid est réservé et n'existe jamais.
@@ -30,6 +30,8 @@ export function translate(raw: unknown, httpStatus?: number): AppError {
     case 'signup_disabled': return new AppError('Les inscriptions sont fermées. Vois avec ton délégué.');
     case 'email_not_confirmed':
       return new AppError('Réglage Supabase à corriger : désactive « Confirm email » (voir MISE-EN-LIGNE.md).');
+    case 'PGRST202': case 'PGRST204': case 'PGRST205': case '42P01': case '42703':
+      return new AppError('La base n’est pas à jour : un délégué doit coller le fichier _v2.sql dans Supabase (voir MISE-EN-LIGNE.md).');
     case '23505': return new AppError('Cet élément existe déjà.', 'refus', 'DOUBLON');
     case '23503': return new AppError('Impossible : cet élément est encore utilisé.', 'refus', 'UTILISE');
     case '23514': return new AppError('Un champ est vide ou trop long.');
@@ -73,6 +75,10 @@ const toPhoto = (r: Record<string, any>): Photo => ({
   id: r.id, roomId: r.room_id, authorId: r.author_id, takenOn: r.taken_on, position: r.position,
   width: r.width, height: r.height, bytes: r.bytes, createdAt: r.created_at,
   deletedAt: r.deleted_at, deletedBy: r.deleted_by,
+});
+const toNote = (n: Record<string, any>): Note => ({
+  id: n.id, kind: n.kind, photoId: n.photo_id, roomId: n.room_id, body: n.body, authorId: n.author_id,
+  createdAt: n.created_at, resolved: !!n.resolved_at,
 });
 const roomRow = (r: RoomDraft) => ({
   subject_id: r.subjectId, name: r.name.trim(), kind: r.kind, teacher: r.teacher?.trim() || null, held_on: r.heldOn,
@@ -181,7 +187,7 @@ export class SupabaseBackend implements Backend {
   }
 
   async classData(classId: string): Promise<ClassData> {
-    const [members, subjects, rooms, stats, favorites] = await Promise.all([
+    const [members, subjects, rooms, stats, favorites, slots, news, reports, pushKey] = await Promise.all([
       this.all<any>((a, b) => this.sb.from('memberships')
         .select('role, status, profiles(id, name, pseudo)').eq('class_id', classId).order('user_id').range(a, b)),
       this.all<any>((a, b) => this.sb.from('subjects')
@@ -191,6 +197,11 @@ export class SupabaseBackend implements Backend {
       this.all<any>((a, b) => this.sb.rpc('room_stats', { p_class: classId }).order('room_id').range(a, b)),
       this.all<any>((a, b) => this.sb.from('favorites')
         .select('photo_id, photos!inner(class_id)').eq('photos.class_id', classId).order('photo_id').range(a, b)),
+      this.all<any>((a, b) => this.sb.from('slots').select('*').eq('class_id', classId)
+        .order('weekday').order('starts').order('id').range(a, b)),
+      ok<any[]>(this.sb.rpc('class_news', { p_class: classId })),
+      ok<any[]>(this.sb.from('notes').select('id').eq('class_id', classId).eq('kind', 'signalement').is('resolved_at', null).limit(100)),
+      this.pushKey(),
     ]);
     const byRoom = new Map(stats.map((s) => [s.room_id, s]));
     return {
@@ -206,6 +217,10 @@ export class SupabaseBackend implements Backend {
         coverId: byRoom.get(r.id)?.cover_id ?? null,
       })),
       favorites: favorites.map((f) => f.photo_id),
+      slots: slots.map((s): Slot => ({ id: s.id, subjectId: s.subject_id, weekday: s.weekday, starts: s.starts.slice(0, 5), ends: s.ends.slice(0, 5) })),
+      news: { seenAt: news[0]?.seen_at ?? '', count: news[0]?.photo_count ?? 0 },
+      reports: reports.length,
+      pushKey,
     };
   }
   classBytes(classId: string) {
@@ -331,5 +346,68 @@ export class SupabaseBackend implements Backend {
     await ok(this.sb.from('favorites').insert({ photo_id: photoId })).catch((e) => {
       if (e.code !== 'DOUBLON') throw e;
     });
+  }
+
+  async addSlot(classId: string, s: Slot) {
+    await ok(this.sb.from('slots').insert({ id: s.id, class_id: classId, subject_id: s.subjectId, weekday: s.weekday, starts: s.starts, ends: s.ends }));
+  }
+  async deleteSlot(id: string) {
+    await ok(this.sb.from('slots').delete().eq('id', id));
+  }
+  async photosSince(classId: string, since: { publishedAfter: string } | { takenFrom: string }) {
+    const me = (await this.sb.auth.getSession()).data.session?.user.id;
+    const rows = await this.all<any>((a, b) => {
+      const q = this.sb.from('photos').select('*').eq('class_id', classId).is('deleted_at', null);
+      return ('publishedAfter' in since
+        ? q.gt('created_at', since.publishedAfter).or(`author_id.neq.${me},author_id.is.null`)
+        : q.gte('taken_on', since.takenFrom)).order('taken_on').order('position').order('id').range(a, b);
+    });
+    return rows.map(toPhoto);
+  }
+  async markSeen(classId: string, at: string) {
+    await ok(this.sb.rpc('mark_seen', { p_class: classId, p_at: at }));
+  }
+  async roomNotes(classId: string, roomId: string) {
+    const [onPhotos, onRoom] = await Promise.all([
+      this.all<any>((a, b) => this.sb.from('notes').select('*, photos!inner(room_id)').eq('class_id', classId)
+        .eq('photos.room_id', roomId).order('created_at').order('id').range(a, b)),
+      this.all<any>((a, b) => this.sb.from('notes').select('*').eq('room_id', roomId).order('created_at').order('id').range(a, b)),
+    ]);
+    return [...onRoom, ...onPhotos].map(toNote);
+  }
+  async openReports(classId: string) {
+    const rows = await ok<any[]>(this.sb.from('notes').select('*, photos!inner(room_id)').eq('class_id', classId)
+      .eq('kind', 'signalement').is('resolved_at', null).order('created_at').limit(100));
+    return rows.map((r) => ({ ...toNote(r), roomId: r.photos.room_id as string }));
+  }
+  async addNote(classId: string, n: NoteDraft) {
+    await ok(this.sb.from('notes').insert({ id: n.id, class_id: classId, photo_id: n.photoId, room_id: n.roomId, kind: n.kind, body: n.body.trim() }));
+  }
+  async resolveNote(id: string, resolved: boolean) {
+    await ok(this.sb.rpc('resolve_note', { p_note: id, p_resolved: resolved }));
+  }
+  async deleteNote(id: string) {
+    await ok(this.sb.from('notes').delete().eq('id', id));
+  }
+
+  pushKey() {
+    return ok<string | null>(this.sb.rpc('push_key'));
+  }
+  async wakePush() {
+    const { error } = await this.sb.functions.invoke('notifier', { body: {} });
+    if (error) throw new AppError('Les notifications ne sont pas encore installées pour la classe (voir MISE-EN-LIGNE.md).');
+  }
+  async savePush(t: PushTarget) {
+    await ok(this.sb.rpc('save_push', { p_endpoint: t.endpoint, p_p256dh: t.p256dh, p_auth: t.auth }));
+  }
+  async dropPush(endpoint: string) {
+    await ok(this.sb.from('push_subscriptions').delete().eq('endpoint', endpoint));
+  }
+  async mutes() {
+    return (await ok<any[]>(this.sb.from('mutes').select('subject_id'))).map((m) => m.subject_id as string);
+  }
+  async setMute(subjectId: string, on: boolean) {
+    await ok(on ? this.sb.from('mutes').insert({ subject_id: subjectId }) : this.sb.from('mutes').delete().eq('subject_id', subjectId))
+      .catch((e) => { if (e.code !== 'DOUBLON') throw e; });
   }
 }

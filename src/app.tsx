@@ -20,6 +20,10 @@ import { ClassPage } from './screens/Classe';
 import { SubjectsPage } from './screens/Subjects';
 import { TrashPage } from './screens/Trash';
 import { OutboxPage } from './screens/Outbox';
+import { Missed } from './screens/Missed';
+import { Timetable } from './screens/Timetable';
+import { Reports } from './screens/Notes';
+import { Notifications } from './screens/Notifications';
 import { Favorites } from './screens/Favorites';
 
 export function App() {
@@ -49,6 +53,10 @@ function Screen() {
               : page === 'matieres' ? <SubjectsPage />
                 : page === 'corbeille' ? <TrashPage />
                   : page === 'envois' ? <OutboxPage />
+                    : page === 'rate' ? <Missed />
+                    : page === 'emploi' ? <Timetable />
+                    : page === 'signalements' ? <Reports />
+                    : page === 'notifications' ? <Notifications />
                     : page === 'favoris' ? <Favorites open={id} />
                       : <Home />}
       {page !== 'photographier' && <Tabs page={page} room={page === 'salon' ? id : undefined} />}

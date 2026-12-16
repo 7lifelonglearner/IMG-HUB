@@ -3,7 +3,7 @@ import { AppError } from '../lib/errors';
 import { isoDay } from '../lib/dates';
 import { boards, type Board } from '../demo/boards';
 import type {
-  Backend, ClassData, Kind, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject,
+  Backend, ClassData, Note, NoteDraft, Slot, Kind, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject,
 } from './types';
 
 /** Mode essai : une fausse classe qui vit uniquement sur cet appareil. */
@@ -16,6 +16,9 @@ interface State {
   rooms: StoredRoom[];
   photos: (Photo & { board?: number })[];
   favorites: string[];
+  slots: Slot[];
+  notes: Note[];
+  seenAt: string;
 }
 
 const uid = () => crypto.randomUUID();
@@ -53,6 +56,13 @@ function seed(): State {
   room(3, 'Développements limités', 'cours', 6, 'essai-b')([at('analyse-1')], 6, 'essai-b');
   return {
     me: null, members, subjects, rooms, photos, favorites: [],
+    seenAt: new Date(Date.now() - 3 * 864e5).toISOString(),
+    slots: [[0, 1, '08:00', '10:00'], [1, 1, '10:15', '12:15'], [2, 2, '08:00', '12:00'], [3, 3, '08:00', '10:00'], [4, 4, '10:15', '12:15'], [5, 5, '15:00', '17:00']]
+      .map(([s, weekday, starts, ends]): Slot => ({ id: uid(), subjectId: subjects[s as number].id, weekday: weekday as number, starts: starts as string, ends: ends as string })),
+    notes: [
+      { id: uid(), kind: 'commentaire', photoId: photos[0].id, roomId: null, body: 'Attention, la nappe est à 3 m, pas à 5 m.', authorId: 'essai-b', createdAt: new Date(Date.now() - 8 * 864e5).toISOString(), resolved: false },
+      { id: uid(), kind: 'manque', photoId: null, roomId: rooms[0].id, body: 'quelqu’un a la définition du poids volumique déjaugé ?', authorId: 'essai-b', createdAt: new Date(Date.now() - 864e5).toISOString(), resolved: false },
+    ],
     classes: [{ id: 'essai-classe', name: 'L3 Génie civil (essai)', school: 'UFR SI, Thiès', code: 'ESSA2345', role: 'delegue' }],
   };
 }
@@ -68,7 +78,9 @@ export class DemoBackend implements Backend {
   private ready = this.load();
 
   private async load() {
-    this.s = (await (await this.d).get('state', 'v1')) ?? seed();
+    const old = await (await this.d).get('state', 'v1');
+    // Essai commencé avec la V1 : on complète avec les nouveautés
+    this.s = old ? { slots: [], notes: [], seenAt: new Date().toISOString(), ...old } : seed();
   }
   private async save() {
     await (await this.d).put('state', this.s, 'v1');
@@ -134,6 +146,10 @@ export class DemoBackend implements Backend {
       members: this.s.members,
       subjects: [...this.s.subjects].sort((a, b) => a.position - b.position),
       favorites: this.s.favorites,
+      slots: [...this.s.slots].sort((a, b) => a.weekday - b.weekday || a.starts.localeCompare(b.starts)),
+      news: { seenAt: this.s.seenAt, count: this.s.photos.filter((p) => !p.deletedAt && p.authorId !== ME && p.createdAt > this.s.seenAt).length },
+      reports: this.s.notes.filter((n) => n.kind === 'signalement' && !n.resolved).length,
+      pushKey: null,
       rooms: this.s.rooms.map((r): Room => {
         const p = this.s.photos.filter((x) => x.roomId === r.id && !x.deletedAt);
         const cover = [...p].sort((a, b) => b.takenOn.localeCompare(a.takenOn) || b.position - a.position)[0];
@@ -229,4 +245,30 @@ export class DemoBackend implements Backend {
   async setFavorite(id: string, on: boolean) {
     await this.act(() => { this.s.favorites = on ? [...new Set([...this.s.favorites, id])] : this.s.favorites.filter((f) => f !== id); });
   }
+
+  async addSlot(_c: string, s: Slot) { await this.act(() => { this.s.slots.push(s); }); }
+  async deleteSlot(id: string) { await this.act(() => { this.s.slots = this.s.slots.filter((s) => s.id !== id); }); }
+  photosSince(_c: string, since: { publishedAfter: string } | { takenFrom: string }): Promise<Photo[]> {
+    return this.act(() => this.s.photos.filter((p) => !p.deletedAt && ('publishedAfter' in since ? p.authorId !== ME && p.createdAt > since.publishedAfter : p.takenOn >= since.takenFrom))
+      .sort((a, b) => a.takenOn.localeCompare(b.takenOn) || a.position - b.position));
+  }
+  async markSeen(_c: string, at: string) { await this.act(() => { if (at > this.s.seenAt) this.s.seenAt = at; }); }
+  roomNotes(_c: string, roomId: string): Promise<Note[]> {
+    return this.act(() => this.s.notes.filter((n) => n.roomId === roomId || this.s.photos.some((p) => p.id === n.photoId && p.roomId === roomId && !p.deletedAt)));
+  }
+  openReports() {
+    return this.act(() => this.s.notes.filter((n) => n.kind === 'signalement' && !n.resolved)
+      .flatMap((n) => { const p = this.s.photos.find((x) => x.id === n.photoId && !x.deletedAt); return p ? [{ ...n, roomId: p.roomId }] : []; }));
+  }
+  async addNote(_c: string, n: NoteDraft) {
+    await this.act(() => { this.s.notes.push({ ...n, body: n.body.trim(), authorId: ME, createdAt: new Date().toISOString(), resolved: false }); });
+  }
+  async resolveNote(id: string, resolved: boolean) { await this.act(() => { this.s.notes.find((n) => n.id === id)!.resolved = resolved; }); }
+  async deleteNote(id: string) { await this.act(() => { this.s.notes = this.s.notes.filter((n) => n.id !== id); }); }
+  async pushKey() { return null; }
+  async wakePush() { throw new AppError('Les notifications n’existent pas en mode essai.'); }
+  async savePush() {}
+  async dropPush() {}
+  async mutes() { return []; }
+  async setMute() {}
 }

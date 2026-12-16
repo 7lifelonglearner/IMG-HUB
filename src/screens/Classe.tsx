@@ -94,6 +94,9 @@ export function ClassPage() {
         <h2>Gestion</h2>
         <div class="menu">
           {isDelegate.value && <a href="#/matieres"><Icon name="edit" />Matières</a>}
+          {isDelegate.value && (data.value?.reports ?? 0) > 0 && <a href="#/signalements" class="danger-text"><Icon name="flag" />{plural(data.value!.reports, 'signalement')} à traiter</a>}
+          <a href="#/emploi"><Icon name="calendar" />Emploi du temps</a>
+          <a href="#/notifications"><Icon name="bell" />Notifications</a>
           <a href="#/corbeille"><Icon name="trash" />Corbeille</a>
           <a href="#/envois"><Icon name="upload" />Envois en attente{waiting.value.length ? ` (${waiting.value.length})` : ''}</a>
         </div>

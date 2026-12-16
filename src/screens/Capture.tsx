@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addFiles, dateDrafts, drafts, loadDrafts, moveDraft, preparing, publish, removeDraft, rotateDraft, target, type Draft } from '../drafts';
 import { apercu } from '../config';
-import { attempt, online, roomById, subjectById, takeShared } from '../store';
+import { attempt, data, nowSubject, online, roomById, rooms, subjectById, takeShared } from '../store';
 import { isoDay, longDay } from '../lib/dates';
 import { plural } from '../lib/text';
 import { Act, Empty, Top } from '../ui/bits';
@@ -10,6 +10,8 @@ import { Sheet } from '../ui/Sheet';
 import { pick } from '../ui/capture';
 import { RoomPicker } from './RoomPicker';
 import { Camera } from './Camera';
+import { Adjust } from './Adjust';
+import { RoomForm } from './RoomForm';
 
 export function Capture() {
   const [choosing, setChoosing] = useState(false);
@@ -27,6 +29,11 @@ export function Capture() {
   const room = roomById(target.value ?? undefined);
   const subject = subjectById(room?.subjectId);
   const days = [...new Set(list.map((d) => d.takenOn))].sort();
+  // Pendant un cours : le salon d'aujourd'hui dans cette matière, sinon on propose d'en créer un
+  const now = target.value ? undefined : nowSubject();
+  const today = now && rooms.value.find((r) => r.subjectId === now.id && !r.archived && (r.heldOn === isoDay() || (r.lastPhotoAt && isoDay(new Date(r.lastPhotoAt)) === isoDay())));
+  useEffect(() => { if (today && !target.value) target.value = today.id; }, [today?.id, data.value === null]);
+  const [creating, setCreating] = useState(false);
   const looked = list.find((d) => d.id === looking);
 
   return (
@@ -41,7 +48,7 @@ export function Capture() {
           {list.map((d, i) => (
             <li key={d.id}>
               <button type="button" class="cell" aria-label={`Photo ${i + 1}, voir et corriger`} onClick={() => setLooking(d.id)}>
-                <span class="pic"><img src={d.url} alt="" /></span><span class="num">{i + 1}</span>
+                <span class="pic"><img src={d.url} alt="" /></span><span class="num">{i + 1}</span>{d.blurry && <span class="flou">Floue ?</span>}
               </button>
             </li>
           ))}
@@ -66,6 +73,10 @@ export function Capture() {
             </span>
             <Icon name="next" />
           </button>
+          {!room && now && (
+            <div class="warn now"><p>Cours en ce moment : <strong>{now.name}</strong></p>
+              <button type="button" class="btn small" onClick={() => setCreating(true)}><Icon name="plus" />Créer le salon du jour</button></div>
+          )}
           {room?.archived && <p class="warn">Ce salon est archivé. Choisis-en un autre.</p>}
           <label class="date-row">
             <span>{days.length > 1 ? `${days.length} dates différentes, gardées telles quelles` : `Séance du ${longDay(days[0])}`}</span>
@@ -84,6 +95,7 @@ export function Capture() {
         </section>
       )}
 
+      {creating && now && <RoomForm subjectId={now.id} onClose={() => setCreating(false)} onDone={(id) => (target.value = id)} />}
       {choosing && <RoomPicker title="Ranger dans" onClose={() => setChoosing(false)} onPick={(id) => (target.value = id)} />}
       {camera && <Camera onClose={() => setCamera(false)} />}
       {looked && <DraftSheet d={looked} onClose={() => setLooking(null)} />}
@@ -98,10 +110,14 @@ function DraftSheet({ d, onClose }: { d: Draft; onClose(): void }) {
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [d.full]);
+  const [adjusting, setAdjusting] = useState(false);
   const i = drafts.value.findIndex((x) => x.id === d.id), n = drafts.value.length;
   return (
     <Sheet title={`Photo ${i + 1} sur ${n}`} onClose={onClose}>
       {url && <img class="draft-full" src={url} alt="Aperçu de la photo" />}
+      {d.blurry && <p class="warn">Cette photo semble floue. Zoome pour vérifier, et reprends-la si tu n’arrives pas à lire.</p>}
+      <button type="button" class="btn quiet wide" onClick={() => setAdjusting(true)}><Icon name="crop" />{d.original ? 'Modifier le redressement' : 'Redresser et éclaircir'}</button>
+      {adjusting && <Adjust d={d} onClose={() => setAdjusting(false)} />}
       <div class="tools">
         <Act class="tool" icon="rotate" run={() => attempt(() => rotateDraft(d.id))}>Tourner</Act>
         <Act class="tool" icon="back" disabled={i === 0} run={() => moveDraft(d.id, -1)}>Avancer</Act>

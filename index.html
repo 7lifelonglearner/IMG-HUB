@@ -13,6 +13,11 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // Page servie sans avoir été construite (GitHub Pages réglé sur « Deploy from a branch ») : dire quoi faire plutôt que rester blanche
+      if (document.querySelector('link[rel=icon]').getAttribute('href')[0] === '%')
+        document.getElementById('app').textContent = 'Réglage à corriger : dans le dépôt GitHub, Settings > Pages > Source, choisis « GitHub Actions », puis relance « Vérifier et publier ».';
+    </script>
     <noscript>IMG-HUB a besoin de JavaScript.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,12 +1,14 @@
 import { signal } from '@preact/signals';
 import { db, kvGet, kvSet } from './lib/db';
-import { prepare, rotate, type Prepared } from './lib/image';
+import { adjust, prepare, rotate, type Prepared } from './lib/image';
+import type { Corners } from './lib/board';
 import { AppError, messageOf } from './lib/errors';
 import { go } from './lib/route';
 import { enqueuePhotos, enqueueRoom } from './lib/outbox';
 import { classId, me, roomById, send, toast } from './store';
 import type { RoomDraft } from './backend/types';
 import { plural } from './lib/text';
+import { offerPush } from './lib/push';
 
 /**
  * Photos prises mais pas encore publiées. Enregistrées sur le téléphone à
@@ -17,6 +19,8 @@ export interface Draft extends Prepared {
   id: string;
   rank: number;
   url: string;
+  /** Avant redressement, pour revenir en arrière tant que la photo n'est pas publiée. */
+  original?: ArrayBuffer;
 }
 export const drafts = signal<Draft[]>([]);
 export const preparing = signal(0);
@@ -67,14 +71,32 @@ export async function removeDraft(id: string) {
   }) });
 }
 
-export async function rotateDraft(id: string) {
-  const d = drafts.value.find((x) => x.id === id);
-  if (!d) return;
-  const r = await rotate(d);
-  const next = { ...d, ...r, url: url(r.thumb) };
+async function replace(d: Draft, change: Partial<Draft> & { thumb: ArrayBuffer }) {
+  const next = { ...d, ...change, url: url(change.thumb) };
   await save(next);
-  drafts.value = drafts.value.map((x) => (x.id === id ? next : x));
+  drafts.value = drafts.value.map((x) => (x.id === d.id ? next : x));
   URL.revokeObjectURL(d.url);
+}
+const draft = (id: string) => drafts.value.find((x) => x.id === id);
+
+export async function rotateDraft(id: string) {
+  const d = draft(id);
+  if (!d) return;
+  // L'original tourne aussi : sinon « revenir » rendrait une photo couchée
+  const original = d.original && (await rotate({ full: d.original })).full;
+  await replace(d, { ...(await rotate(d)), original });
+}
+/** Repart toujours de l'original : recommencer un réglage ne dégrade pas la photo. */
+export async function adjustDraft(id: string, corners: Corners | null, contrast: boolean) {
+  const d = draft(id);
+  if (!d) return;
+  const original = d.original ?? d.full;
+  await replace(d, { ...(await adjust(original, corners, contrast)), original });
+}
+export async function restoreDraft(id: string) {
+  const d = draft(id);
+  if (!d?.original) return;
+  await replace(d, { ...(await adjust(d.original, null, false)), full: d.original, original: undefined });
 }
 
 export async function moveDraft(id: string, by: -1 | 1) {
@@ -115,6 +137,7 @@ export async function publish() {
     ? `${plural(list.length, 'photo publiée', 'photos publiées')} dans « ${room.name} ».`
     : `Pas de réseau : ${plural(list.length, 'photo partira', 'photos partiront')} dès que tu captes.`);
   go(`#/salon/${room.id}`, true);
+  void offerPush();
 }
 
 /** Un salon créé sans réseau est utilisable tout de suite ; il partira avant ses photos. */

@@ -100,7 +100,10 @@ test('l’autre étudiante voit la photo, l’ouvre, change et zoome', async () 
   await full.getByRole('button', { name: 'Ajouter aux favoris' }).click();
   await expect(full.getByRole('button', { name: 'Retirer des favoris' })).toBeVisible();
   // Pas à elle : ni déplacer ni supprimer
-  await expect(full.getByRole('button', { name: 'Autres actions sur la photo' })).toHaveCount(0);
+  await full.getByRole('button', { name: 'Autres actions sur la photo' }).click();
+  await expect(awa.getByRole('button', { name: 'Signaler aux délégués' })).toBeVisible();
+  await expect(awa.getByRole('button', { name: 'Supprimer la photo' })).toHaveCount(0);
+  await awa.getByRole('dialog', { name: 'Photo 2', exact: true }).getByRole('button', { name: 'Fermer' }).click();
   await awa.goBack();
   await expect(awa.getByRole('heading', { name: 'TD 2 poutres' })).toBeVisible();
   await awa.goto('/#/favoris');
