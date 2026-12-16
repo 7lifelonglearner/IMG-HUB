@@ -24,6 +24,7 @@ export function Home() {
           <h1>{current.value?.name}</h1>
           {current.value?.school && <p>{current.value.school}</p>}
         </div>
+        <a class="icon-btn" href="#/rate" aria-label="Ce que j’ai raté"><Icon name="calendar" /></a>
         <a class="icon-btn" href="#/favoris" aria-label="Mes favoris"><Icon name="heart" /></a>
       </header>
       <label class="search">
@@ -44,6 +45,9 @@ export function Home() {
           : <div class="shelf" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="book ghost" />)}</div>
       ) : (
         <>
+          {data.value.news.count > 0 && (
+            <a class="news" href="#/rate"><span><strong>{plural(data.value.news.count, 'nouvelle photo', 'nouvelles photos')}</strong><span>Voir ce que tu as raté</span></span><Icon name="next" /></a>
+          )}
           {recent.length > 0 && (
             <section>
               <h2>Derniers tableaux</h2>

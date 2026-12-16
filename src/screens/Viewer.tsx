@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Photo } from '../backend/types';
-import { attempt, backend, data, isDelegate, me, personName, reload, roomById, setRoomPhotos, roomPhotos, toast } from '../store';
+import { attempt, backend, data, isDelegate, me, personName, reload, roomById, roomNotes, setRoomPhotos, roomPhotos, toast } from '../store';
 import { longDay } from '../lib/dates';
 import { back, go } from '../lib/route';
 import { Icon } from '../ui/Icon';
@@ -8,13 +8,15 @@ import { Picture } from '../ui/Picture';
 import { Toasts } from '../ui/bits';
 import { ask, Sheet } from '../ui/Sheet';
 import { ExportSheet } from '../ui/ExportSheet';
+import { NotesSheet, ReportSheet } from './Notes';
 
 /** Photo en plein écran : glisser pour changer, pincer ou toucher deux fois pour zoomer, flèches au clavier. */
 export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base: string }) {
   const box = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [bars, setBars] = useState(true);
-  const [open, setOpen] = useState<'partager' | 'menu' | null>(null);
+  const [open, setOpen] = useState<'partager' | 'menu' | 'notes' | 'signaler' | null>(null);
+  const comments = (n: string) => (roomNotes.value[photos.find((x) => x.id === n)?.roomId ?? ''] ?? []).filter((x) => x.photoId === n && x.kind === 'commentaire').length;
   const index = Math.max(0, photos.findIndex((p) => p.id === id));
   const p = photos[index];
   const favorite = data.value?.favorites.includes(p.id) ?? false;
@@ -66,6 +68,7 @@ export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base
     <dialog ref={box} class={bars ? 'full viewer' : 'full viewer bare'} aria-label={`Photo ${index + 1} sur ${photos.length}`}
       onCancel={(e) => { e.preventDefault(); back(base); }}
       onKeyDown={(e) => {
+        if ((e.target as Element).closest('.sheet')) return; // on écrit un commentaire
         if (e.key === 'ArrowLeft') show(index - 1);
         if (e.key === 'ArrowRight') show(index + 1);
       }}>
@@ -89,20 +92,24 @@ export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base
       <footer class="viewer-bottom">
         <p><strong>{personName(p.authorId)}</strong><span>{longDay(p.takenOn)}{inRoom ? '' : `, ${roomById(p.roomId)?.name ?? ''}`}</span></p>
         <button type="button" class="icon-btn" aria-label="Enregistrer ou partager" onClick={() => setOpen('partager')}><Icon name="share" /></button>
-        {editable && <button type="button" class="icon-btn" aria-label="Autres actions sur la photo" onClick={() => setOpen('menu')}><Icon name="more" /></button>}
+        <button type="button" class="icon-btn" aria-label={`Commentaires (${comments(p.id)})`} onClick={() => setOpen('notes')}><Icon name="comment" />{comments(p.id) > 0 && <span class="count">{comments(p.id)}</span>}</button>
+        <button type="button" class="icon-btn" aria-label="Autres actions sur la photo" onClick={() => setOpen('menu')}><Icon name="more" /></button>
       </footer>
       <button type="button" class="side prev icon-btn" aria-label="Photo précédente" disabled={index === 0} onClick={() => show(index - 1)}><Icon name="back" /></button>
       <button type="button" class="side icon-btn" aria-label="Photo suivante" disabled={index === photos.length - 1} onClick={() => show(index + 1)}><Icon name="next" /></button>
       <Toasts />
       {open === 'partager' && <ExportSheet photos={[p]} onClose={() => setOpen(null)} />}
+      {open === 'notes' && <NotesSheet p={p} onClose={() => setOpen(null)} />}
+      {open === 'signaler' && <ReportSheet p={p} onClose={() => setOpen(null)} />}
       {open === 'menu' && (
         <Sheet title={`Photo ${index + 1}`} onClose={() => setOpen(null)}>
           <div class="menu">
-            {inRoom && photos.length > 1 && <>
+            <button type="button" onClick={() => setOpen('signaler')}><Icon name="flag" />Signaler aux délégués</button>
+            {editable && inRoom && photos.length > 1 && <>
               <button type="button" disabled={!canSwap(-1)} onClick={() => { setOpen(null); void swap(-1); }}><Icon name="back" />Placer avant la précédente</button>
               <button type="button" disabled={!canSwap(1)} onClick={() => { setOpen(null); void swap(1); }}><Icon name="next" />Placer après la suivante</button>
             </>}
-            <button type="button" class="danger-text" onClick={() => { setOpen(null); void remove(); }}><Icon name="trash" />Supprimer la photo</button>
+            {editable && <button type="button" class="danger-text" onClick={() => { setOpen(null); void remove(); }}><Icon name="trash" />Supprimer la photo</button>}
           </div>
         </Sheet>
       )}

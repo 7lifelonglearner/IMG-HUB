@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import { demo } from './config';
-import type { Backend, ClassData, Me, MyClass, Photo, Room, Subject } from './backend/types';
+import { EMPTY_CLASS, type Backend, type ClassData, type Me, type MyClass, type Note, type NoteDraft, type Photo, type Room, type Subject } from './backend/types';
+import { slotAt } from './lib/timetable';
 import { AppError, messageOf } from './lib/errors';
 import { clearLocal, db, kvGet, kvSet } from './lib/db';
 import { clearPhotos, forget, retryTick } from './lib/photos';
@@ -131,8 +132,12 @@ export async function signedIn(user: Me) {
 }
 
 export async function signOut() {
+  // Le prochain utilisateur du téléphone ne doit pas recevoir mes notifications
+  await import('./lib/push').then((m) => m.disablePush()).catch(() => {});
   await backend.signOut();
   stopOutbox();
+  roomPhotos.value = {};
+  roomNotes.value = {};
   me.value = classes.value = classId.value = data.value = null;
   sessionLost.value = false;
   await clearLocal();
@@ -153,7 +158,8 @@ export async function refreshClasses() {
 export async function pickClass(id: string | null, fetchNow = true) {
   if (id !== classId.value) {
     classId.value = id;
-    data.value = id ? (await kvGet<ClassData>(`classe/${id}`)) ?? null : null;
+    const known = id ? await kvGet<ClassData>(`classe/${id}`) : undefined;
+    data.value = known ? { ...EMPTY_CLASS, ...known } : null; // données gardées par une version plus ancienne
     await kvSet('classId', id);
   }
   if (id && fetchNow) await refresh();
@@ -218,6 +224,39 @@ export async function loadRoom(id: string) {
     syncError.value = messageOf(e);
   }
 }
+/** Commentaires et demandes, par salon. Chargés avec les photos. */
+export const roomNotes = signal<Record<string, Note[]>>({});
+export async function loadNotes(id: string) {
+  const key = `notes/${id}`;
+  if (!roomNotes.value[id]) {
+    const known = await kvGet<Note[]>(key);
+    if (known) roomNotes.value = { ...roomNotes.value, [id]: known };
+  }
+  try {
+    const list = await backend.roomNotes(classId.value!, id);
+    roomNotes.value = { ...roomNotes.value, [id]: list };
+    await kvSet(key, list);
+  } catch (e) {
+    noteError(e); // l'état du réseau est déjà affiché par loadRoom
+  }
+}
+export async function addNote(roomId: string, n: Omit<NoteDraft, 'id'>) {
+  const ok = await attempt(() => backend.addNote(classId.value!, { ...n, id: crypto.randomUUID() }));
+  if (ok) {
+    await loadNotes(roomId);
+    wakePush();
+  }
+  return ok;
+}
+/** Fait partir les notifications, sans jamais gêner la personne si ça échoue. */
+export const wakePush = () => void (data.value?.pushKey && backend.wakePush().catch(() => {}));
+
+/** Cours en ce moment selon l'emploi du temps. */
+export const nowSubject = () => {
+  const s = slotAt(data.value?.slots ?? [], new Date());
+  return s ? subjectById(s.subjectId) : undefined;
+};
+
 export const setRoomPhotos = (id: string, list: Photo[]) => {
   roomPhotos.value = { ...roomPhotos.value, [id]: list };
 };
@@ -270,6 +309,7 @@ export function send() {
     onItem: landed,
     onSent: (c) => {
       if (c === classId.value) void reload(...Object.keys(roomPhotos.value));
+      wakePush();
     },
     // Refus : ce téléphone avait une version périmée (salon archivé, droits changés)
     onRefused: () => void refresh(),

@@ -9,6 +9,8 @@ const STORES: Record<Size, { name: string; max: number }> = {
   full: { name: 'img-hub-photos-v1', max: 800 },
   thumb: { name: 'img-hub-miniatures-v1', max: 6000 },
 };
+// Salons téléchargés exprès : jamais effacés pour faire de la place
+const KEPT = 'img-hub-gardees-v1';
 const key = (id: string) => `/img-hub-cache/${id}.jpg`;
 
 const urls: Record<Size, Map<string, string>> = { full: new Map(), thumb: new Map() };
@@ -43,7 +45,8 @@ export async function store(id: string, size: Size, blob: Blob) {
 }
 
 export async function cached(id: string, size: Size): Promise<Blob | null> {
-  const hit = await (await open(size))?.match(key(id));
+  const hit = await (await open(size))?.match(key(id))
+    ?? (size === 'full' && 'caches' in globalThis ? await (await caches.open(KEPT).catch(() => null))?.match(key(id)) : undefined);
   return hit ? hit.blob() : null;
 }
 
@@ -84,6 +87,35 @@ export function getUrl(backend: Backend, classId: string, id: string, size: Size
   return p;
 }
 
+/** Garde les originaux d'un salon pour le lire sans réseau. Renvoie le nombre de photos manquantes. */
+export async function keep(backend: Backend, classId: string, ids: string[], progress: (n: number) => void, stop: () => boolean): Promise<number> {
+  const cache = await caches.open(KEPT);
+  let missing = 0;
+  for (const [i, id] of ids.entries()) {
+    if (stop()) return -1;
+    if (!(await cache.match(key(id)))) {
+      try {
+        await getBlob(backend, classId, id, 'thumb');
+        await cache.put(key(id), new Response(await getBlob(backend, classId, id, 'full'), { headers: { 'Content-Type': 'image/jpeg' } }));
+      } catch (e) {
+        if (e instanceof DOMException) throw e; // plus de place : inutile de continuer
+        missing++;
+      }
+    }
+    progress(i + 1);
+  }
+  return missing;
+}
+export async function unkeep(ids: string[]) {
+  const cache = await caches.open(KEPT);
+  await Promise.all(ids.map((id) => cache.delete(key(id))));
+}
+export async function keptIds(): Promise<Set<string>> {
+  if (!('caches' in globalThis)) return new Set();
+  const keys = await (await caches.open(KEPT)).keys().catch(() => []);
+  return new Set(keys.map((k) => k.url.split('/').pop()!.replace('.jpg', '')));
+}
+
 export async function forget(ids: string[]) {
   for (const size of ['full', 'thumb'] as const) {
     const cache = await open(size);
@@ -92,9 +124,11 @@ export async function forget(ids: string[]) {
       await cache?.delete(key(id));
     }
   }
+  if ('caches' in globalThis) await unkeep(ids);
 }
 
 export async function clearPhotos() {
+  if ('caches' in globalThis) await caches.delete(KEPT);
   for (const size of ['full', 'thumb'] as const) {
     urls[size].forEach((u) => URL.revokeObjectURL(u));
     urls[size].clear();

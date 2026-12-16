@@ -15,6 +15,15 @@ Chaque classe a ses matières (des cahiers), chaque matière a ses salons (un co
 - **Corbeille de 30 jours**, droits membre et délégué, mot de passe oublié géré par un délégué.
 - **Copie dans Google Drive** (facultative), rangée en dossiers.
 
+## Ce qu'ajoute la V2
+
+- **Emploi du temps** : pendant un cours, sa matière est proposée dès la prise de photo.
+- **Redressement du tableau** : bords trouvés automatiquement, coins ajustables, reflets atténués. Les photos floues sont signalées.
+- **Ce que j'ai raté** : les photos pas encore vues, ou tout ce qui a été pris depuis une absence.
+- **Entraide** : commentaires, « je n'arrive pas à lire », « il manque une photo », signalement aux délégués.
+- **Hors connexion** : un salon entier téléchargé sur le téléphone.
+- **Notifications** réglables par matière (facultatives).
+
 ## Mettre en ligne
 
 Suivre [docs/MISE-EN-LIGNE.md](docs/MISE-EN-LIGNE.md). Tant que Supabase n'est pas branché, l'appli tourne en **mode essai** avec une classe fictive.
@@ -40,6 +49,7 @@ npm run test:parcours  # parcours complets, Android et iPhone
 | `src/lib` | File d'envoi, images, PDF, cache des photos |
 | `src/backend` | `supabase.ts` (réel) et `demo.ts` (mode essai), même interface |
 | `supabase/migrations` | La base : tables et règles d'accès |
+| `supabase/functions` | L'envoi des notifications |
 | `drive` | Le script Google et son guide |
 
 **Ce dépôt est public** : ni photo de classe, ni mot de passe, ni clé secrète ici. L'adresse du projet et la clé « publishable » de Supabase, elles, sont faites pour être publiques : ce sont les règles de la base qui protègent les photos.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { activeSubjects, freshen, rooms } from '../store';
+import { activeSubjects, freshen, nowSubject, rooms } from '../store';
 import { kindLabel } from '../backend/types';
 import { matches } from '../lib/text';
 import { Sheet } from '../ui/Sheet';
@@ -17,7 +17,10 @@ export function RoomPicker({ title, except, onClose, onPick }: {
   if (adding !== null) {
     return <RoomForm subjectId={adding || undefined} onClose={() => setAdding(null)} onDone={(id) => { onPick(id); onClose(); }} />;
   }
-  const groups = activeSubjects.value.map((s) => ({
+  // Le cours en ce moment passe en premier
+  const now = nowSubject();
+  const ordered = now ? [now, ...activeSubjects.value.filter((s) => s.id !== now.id)] : activeSubjects.value;
+  const groups = ordered.map((s) => ({
     s, list: live.filter((r) => r.subjectId === s.id && (!q.trim() || matches(q, s.name, r.name, kindLabel(r.kind), r.teacher)))
       .sort((a, b) => (b.lastPhotoAt ?? b.createdAt).localeCompare(a.lastPhotoAt ?? a.createdAt)),
   })).filter((g) => g.list.length || !q.trim());
@@ -31,7 +34,7 @@ export function RoomPicker({ title, except, onClose, onPick }: {
       {groups.map(({ s, list }) => (
         <section class="pick-group" key={s.id}>
           <header>
-            <h2><i class={`dot c${s.color}`} />{s.name}</h2>
+            <h2><i class={`dot c${s.color}`} />{s.name}{s.id === now?.id && <em>En cours</em>}</h2>
             <button type="button" class="text-btn" aria-label={`Nouveau salon en ${s.name}`} onClick={() => setAdding(s.id)}>Nouveau salon</button>
           </header>
           {list.map((r) => (

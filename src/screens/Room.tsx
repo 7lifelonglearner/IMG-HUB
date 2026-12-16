@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  attempt, backend, data, isDelegate, loadRoom, me, pendingIn, personName, reload, refresh, roomById, roomPhotos,
+  attempt, backend, classId, data, isDelegate, loadNotes, loadRoom, roomNotes, me, pendingIn, personName, reload, refresh, roomById, roomPhotos,
   subjectById, syncError, toast,
 } from '../store';
 import { kindLabel, type Photo } from '../backend/types';
@@ -18,8 +18,11 @@ import { ExportSheet } from '../ui/ExportSheet';
 import { pick } from '../ui/capture';
 import { RoomForm } from './RoomForm';
 import { RoomPicker } from './RoomPicker';
+import { MissingSheet, Requests } from './Notes';
+import { keep, keptIds, unkeep } from '../lib/photos';
+import { messageOf } from '../lib/errors';
 
-type Open = 'menu' | 'modifier' | 'pdf' | 'deplacer' | 'date' | 'partager' | null;
+type Open = 'menu' | 'modifier' | 'pdf' | 'deplacer' | 'date' | 'partager' | 'manque' | 'garder' | null;
 
 export function RoomPage({ id }: { id: string }) {
   const room = roomById(id);
@@ -29,7 +32,9 @@ export function RoomPage({ id }: { id: string }) {
   const [author, setAuthor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string> | null>(null);
 
-  useEffect(() => { void loadRoom(id); }, [id]);
+  const [kept, setKept] = useState<Set<string>>(new Set());
+  useEffect(() => { void loadRoom(id); void loadNotes(id); void keptIds().then(setKept); }, [id]);
+  const keptHere = (photos ?? []).filter((p) => kept.has(p.id)).length;
 
   const authors = useMemo(() => [...new Set((photos ?? []).map((p) => p.authorId))], [photos]);
   const shown = useMemo(() => (photos ?? []).filter((p) => !author || p.authorId === author), [photos, author]);
@@ -96,9 +101,11 @@ export function RoomPage({ id }: { id: string }) {
         <p>
           <i class={`dot c${subject?.color ?? 8}`} />{subject?.name}, {kindLabel(room.kind)}{room.teacher ? `, ${room.teacher}` : ''}
         </p>
+        {photos && keptHere > 0 && <p class="note">{keptHere === photos.length ? 'Disponible hors connexion.' : `Hors connexion : ${keptHere} sur ${photos.length}. Complète depuis le menu.`}</p>}
         {room.archived && <p class="note">Salon archivé : on peut le consulter, mais plus y ajouter de photos.</p>}
       </div>
 
+      {!selected && <Requests roomId={id} />}
       {authors.length > 1 && !selected && (
         <div class="chips" role="group" aria-label="Filtrer par auteur">
           <button type="button" aria-pressed={!author} onClick={() => setAuthor(null)}>Tout le monde</button>
@@ -150,6 +157,9 @@ export function RoomPage({ id }: { id: string }) {
             {shown.length > 0 && <button type="button" onClick={() => { setOpen(null); setSelected(new Set()); }}><Icon name="check" />Choisir des photos</button>}
             {shown.length > 0 && <button type="button" onClick={() => setOpen('pdf')}><Icon name="pdf" />Exporter en PDF</button>}
             {!room.archived && <button type="button" onClick={() => { setOpen(null); pick('gallery', id); }}><Icon name="gallery" />Importer depuis la galerie</button>}
+            {!!photos?.length && keptHere < photos.length && <button type="button" onClick={() => setOpen('garder')}><Icon name="download" />Télécharger pour lire hors connexion</button>}
+            {keptHere > 0 && <button type="button" onClick={() => { setOpen(null); void attempt(async () => { await unkeep(photos!.map((p) => p.id)); setKept(await keptIds()); toast('Place libérée sur ce téléphone.'); }); }}><Icon name="close" />Retirer du téléphone</button>}
+            <button type="button" onClick={() => setOpen('manque')}><Icon name="comment" />Il manque une photo</button>
             <button type="button" onClick={() => {
               setOpen(null);
               void shareLink(room.name, `${subject?.name} : ${room.name}.`, `${appUrl()}#/salon/${id}`)
@@ -174,6 +184,8 @@ export function RoomPage({ id }: { id: string }) {
           </div>
         </Sheet>
       )}
+      {open === 'manque' && <MissingSheet roomId={id} onClose={() => setOpen(null)} />}
+      {open === 'garder' && <KeepSheet photos={photos!} onClose={() => { setOpen(null); void keptIds().then(setKept); }} />}
       {open === 'modifier' && <RoomForm room={room} onClose={() => setOpen(null)} />}
       {open === 'pdf' && <ExportSheet roomId={id} photos={shown} onClose={() => setOpen(null)} />}
       {open === 'partager' && <ExportSheet photos={chosen} onClose={() => setOpen(null)} />}
@@ -204,6 +216,7 @@ export function RoomPage({ id }: { id: string }) {
 function Cell({ p, index, total, selected, toggle, start, roomId }: {
   p: Photo; index: number; total: number; selected: Set<string> | null; toggle(id: string): void; start(): void; roomId: string;
 }) {
+  const notes = (roomNotes.value[roomId] ?? []).filter((n) => n.photoId === p.id);
   const label = `Photo ${index + 1} sur ${total}, de ${personName(p.authorId)}`;
   if (selected) {
     const on = selected.has(p.id);
@@ -224,7 +237,28 @@ function Cell({ p, index, total, selected, toggle, start, roomId }: {
       onContextMenu={(e) => e.preventDefault()}
       onClick={(e) => held && e.preventDefault()}>
       <Picture id={p.id} alt="" />
+      {notes.some((n) => n.kind === 'illisible' && !n.resolved) ? <span class="flou">Illisible</span>
+        : notes.some((n) => n.kind === 'commentaire') && <span class="badge"><Icon name="comment" /></span>}
     </a>
+  );
+}
+
+function KeepSheet({ photos, onClose }: { photos: Photo[]; onClose(): void }) {
+  const [done, setDone] = useState(0);
+  const stopped = useRef(false);
+  useEffect(() => {
+    keep(backend, classId.value!, photos.map((p) => p.id), setDone, () => stopped.current).then((missing) => {
+      if (missing < 0) return;
+      toast(missing ? `${plural(missing, 'photo manque', 'photos manquent')}. Réessaie avec du réseau.` : 'Salon disponible hors connexion.');
+      onClose();
+    }, (e) => { toast(e instanceof DOMException ? 'Le téléphone n’a plus assez de place.' : messageOf(e)); onClose(); });
+    return () => { stopped.current = true; };
+  }, []);
+  return (
+    <Sheet title="Téléchargement" onClose={onClose}>
+      <p>{done} sur {plural(photos.length, 'photo')}</p>
+      <progress max={photos.length} value={done} aria-label="Téléchargement" />
+    </Sheet>
   );
 }
 

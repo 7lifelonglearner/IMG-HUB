@@ -77,12 +77,31 @@ export interface Photo extends PhotoDraft {
   deletedBy: string | null;
 }
 
+/** Créneau de l'emploi du temps. 1 = lundi ; heures « HH:MM ». */
+export interface Slot { id: string; subjectId: string; weekday: number; starts: string; ends: string }
+
+export type NoteKind = 'commentaire' | 'illisible' | 'signalement' | 'manque';
+export interface NoteDraft { id: string; kind: NoteKind; photoId: string | null; roomId: string | null; body: string }
+export interface Note extends NoteDraft { authorId: string | null; createdAt: string; resolved: boolean }
+
+export interface PushTarget { endpoint: string; p256dh: string; auth: string }
+
 export interface ClassData {
   members: Member[];
   subjects: Subject[];
   rooms: Room[];
   favorites: string[];
+  slots: Slot[];
+  /** Photos des autres pas encore vues. */
+  news: { seenAt: string; count: number };
+  /** Signalements à traiter (délégués). */
+  reports: number;
+  /** Clé publique des notifications, ou null si elles ne sont pas installées. */
+  pushKey: string | null;
 }
+export const EMPTY_CLASS: ClassData = {
+  members: [], subjects: [], rooms: [], favorites: [], slots: [], news: { seenAt: '', count: 0 }, reports: 0, pushKey: null,
+};
 
 export type Size = 'full' | 'thumb';
 
@@ -135,4 +154,23 @@ export interface Backend {
   purge(classId: string, ids: string[]): Promise<void>;
   discardUpload(classId: string, id: string): Promise<void>;
   setFavorite(photoId: string, on: boolean): Promise<void>;
+
+  addSlot(classId: string, s: Slot): Promise<void>;
+  deleteSlot(id: string): Promise<void>;
+  /** Photos publiées après un instant, ou prises à partir d'un jour (absence). */
+  photosSince(classId: string, since: { publishedAfter: string } | { takenFrom: string }): Promise<Photo[]>;
+  markSeen(classId: string, at: string): Promise<void>;
+  roomNotes(classId: string, roomId: string): Promise<Note[]>;
+  openReports(classId: string): Promise<(Note & { roomId: string })[]>;
+  addNote(classId: string, n: NoteDraft): Promise<void>;
+  resolveNote(id: string, resolved: boolean): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+
+  pushKey(): Promise<string | null>;
+  /** Demande l'envoi des notifications en attente. Au premier appel, crée les clés. */
+  wakePush(): Promise<void>;
+  savePush(t: PushTarget): Promise<void>;
+  dropPush(endpoint: string): Promise<void>;
+  mutes(): Promise<string[]>;
+  setMute(subjectId: string, on: boolean): Promise<void>;
 }

@@ -22,6 +22,7 @@ export function Sheet({ title, onClose, children }: SheetProps) {
     // Safari ne connaît pas closedby="any"
     let pressed = false;
     const outside = (e: PointerEvent) => {
+      if ((e.target as Element).closest('dialog') !== d) return false; // geste dans un écran ouvert par-dessus
       const r = d.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };

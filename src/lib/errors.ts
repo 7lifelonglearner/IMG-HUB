@@ -29,6 +29,7 @@ const CODES: Record<string, string> = {
   POUR_SOI: 'Change ton propre mot de passe depuis la page Classe.',
   AUTRE_CLASSE: 'Ce membre appartient aussi à une autre classe : tu ne peux pas créer de code pour lui.',
   MOT_DE_PASSE_COURT: 'Le mot de passe doit faire entre 8 et 72 caractères.',
+  NOTE_REFUSEE: 'Seuls l’auteur ou un délégué peuvent régler ça.',
   PSEUDO_INVALIDE: 'Pseudo invalide : 3 à 24 lettres minuscules, chiffres, points ou tirets.',
 };
 
