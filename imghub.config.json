@@ -1,6 +1,6 @@
 {
   "supabaseUrl": "https://wccukqduzocuxvhvdvpb.supabase.co",
   "supabaseKey": "sb_publishable_iEVJsUeXHvAytgLrf7ZWfA_2L6B4NW4",
-  "scriptDrive": "",
+  "scriptDrive": "https://script.google.com/macros/s/AKfycbyIWVMUTTgPTffMXXcB6Tb14KzWqYP_XeMNbB6Ycm1pTSnw_yUC97Bxy9g5EMostznRlw/exec",
   "connexionGoogle": false
 }
