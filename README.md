@@ -1,2 +1,45 @@
 # IMG-HUB
-Une Web App pour prendre des photos et les classer dans une seule applicaton. Votre Partenaire pour organiser votre apprentissage Incha'Allah
+
+Une web app pour prendre des photos et les classer dans une seule application.
+Votre partenaire pour organiser votre apprentissage, Incha'Allah.
+
+Chaque classe a ses matières (des cahiers), chaque matière a ses salons (un cours, un TD, une correction), et chaque salon garde les photos du tableau, rangées par séance.
+
+## Ce que fait la V1
+
+- **Classe privée** : on entre avec un code ou un QR donné par un délégué.
+- **Salons libres** : tout le monde peut en créer, avec le nom, le type, le prof et la date de son choix. Les noms trop proches d'un salon existant sont signalés.
+- **Photo, rafale ou galerie** : les photos sont allégées à environ 300 Ko, les photos d'iPhone (HEIC) sont converties, et les anciennes gardent leur date.
+- **Sans réseau** : tout est gardé sur le téléphone et part quand on rouvre l'appli avec du réseau.
+- **Consultation** : plein écran avec zoom, favoris, recherche, export PDF.
+- **Corbeille de 30 jours**, droits membre et délégué, mot de passe oublié géré par un délégué.
+- **Copie dans Google Drive** (facultative), rangée en dossiers.
+
+## Mettre en ligne
+
+Suivre [docs/MISE-EN-LIGNE.md](docs/MISE-EN-LIGNE.md). Tant que Supabase n'est pas branché, l'appli tourne en **mode essai** avec une classe fictive.
+
+Le plan complet et la suite prévue sont dans [docs/PLAN.md](docs/PLAN.md).
+
+## Pour développer
+
+```sh
+npm install
+npm run dev            # mode essai sur http://localhost:5173
+npm test               # tests rapides
+
+npx supabase start     # vrai serveur en local (demande Docker)
+npm run test:droits    # droits et script Drive
+npx playwright install
+npm run test:parcours  # parcours complets, Android et iPhone
+```
+
+| Dossier | Contenu |
+|---|---|
+| `src/screens` | Un fichier par écran |
+| `src/lib` | File d'envoi, images, PDF, cache des photos |
+| `src/backend` | `supabase.ts` (réel) et `demo.ts` (mode essai), même interface |
+| `supabase/migrations` | La base : tables et règles d'accès |
+| `drive` | Le script Google et son guide |
+
+**Ce dépôt est public** : ni photo de classe, ni mot de passe, ni clé secrète ici. L'adresse du projet et la clé « publishable » de Supabase, elles, sont faites pour être publiques : ce sont les règles de la base qui protègent les photos.
