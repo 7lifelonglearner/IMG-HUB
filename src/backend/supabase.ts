@@ -28,7 +28,11 @@ export function translate(raw: unknown, httpStatus?: number): AppError {
     case 'weak_password': return new AppError('Mot de passe trop faible : 8 caractères au minimum.');
     case 'same_password': return new AppError('C’est déjà ton mot de passe actuel.');
     case 'signup_disabled': return new AppError('Les inscriptions sont fermées. Vois avec ton délégué.');
+    // « Confirm email » actif : Supabase essaie d'écrire à l'adresse factice du pseudo,
+    // ce qui échoue (adresse refusée, ou limite de 2 e-mails par heure atteinte).
     case 'email_not_confirmed':
+    case 'over_email_send_rate_limit':
+    case 'email_address_invalid':
       return new AppError('Réglage Supabase à corriger : désactive « Confirm email » (voir MISE-EN-LIGNE.md).');
     case 'PGRST202': case 'PGRST204': case 'PGRST205': case '42P01': case '42703':
       return new AppError('La base n’est pas à jour : un délégué doit coller le fichier _v2.sql dans Supabase (voir MISE-EN-LIGNE.md).');
