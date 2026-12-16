@@ -1,0 +1,29 @@
+// Réglages du Supabase LOCAL (tests de droits uniquement).
+// Le vrai projet en ligne se règle dans le tableau de bord : voir docs/MISE-EN-LIGNE.md
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "img-hub",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "max_rows": 1000 },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "pooler": { "enabled": false },
+    "migrations": { "enabled": true, "schema_paths": [] },
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "storage": { "enabled": true, "file_size_limit": "50MiB" },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:4173",
+    "enable_signup": true,
+    "minimum_password_length": 8,
+    "rate_limit": { "sign_in_sign_ups": 1000, "token_refresh": 1000 },
+    "email": { "enabled": true, "enable_confirmations": false }
+  }
+}

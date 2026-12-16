@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-parcours/
+test-results/
+playwright-report/
+supabase/.temp/
+supabase/.branches/
+.env*
+.DS_Store

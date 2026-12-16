@@ -1,0 +1,35 @@
+{
+  "name": "img-hub",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run tests/unit",
+    "test:droits": "vitest run tests/droits",
+    "test:parcours": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/andika": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "@supabase/supabase-js": "^2.120.1",
+    "heic-to": "^1.6.7",
+    "idb": "^8.0.4",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1"
+  }
+}

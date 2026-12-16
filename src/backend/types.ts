@@ -1,0 +1,138 @@
+export type Kind = 'cours' | 'td' | 'correction' | 'tp' | 'epreuve' | 'autre';
+export type Role = 'membre' | 'delegue';
+
+export const KINDS: { id: Kind; label: string }[] = [
+  { id: 'cours', label: 'Cours' },
+  { id: 'td', label: 'TD' },
+  { id: 'correction', label: 'Correction' },
+  { id: 'tp', label: 'TP' },
+  { id: 'epreuve', label: 'Ancienne épreuve' },
+  { id: 'autre', label: 'Autre' },
+];
+export const kindLabel = (k: Kind) => KINDS.find((x) => x.id === k)!.label;
+
+export interface Me {
+  id: string;
+  name: string;
+  pseudo: string | null;
+}
+
+export interface MyClass {
+  id: string;
+  name: string;
+  school: string | null;
+  code: string;
+  role: Role;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  pseudo: string | null;
+  role: Role;
+  status: 'actif' | 'parti' | 'exclu';
+}
+
+export interface Subject {
+  id: string;
+  name: string;
+  teacher: string | null;
+  color: number;
+  position: number;
+  archived: boolean;
+}
+
+export interface RoomDraft {
+  id: string;
+  subjectId: string;
+  name: string;
+  kind: Kind;
+  teacher: string | null;
+  heldOn: string; // AAAA-MM-JJ
+}
+
+export interface Room extends RoomDraft {
+  createdBy: string | null;
+  createdAt: string;
+  archived: boolean;
+  count: number;
+  lastPhotoAt: string | null;
+  coverId: string | null;
+}
+
+export interface PhotoDraft {
+  id: string;
+  roomId: string;
+  takenOn: string;
+  position: number;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface Photo extends PhotoDraft {
+  authorId: string | null;
+  createdAt: string;
+  deletedAt: string | null;
+  deletedBy: string | null;
+}
+
+export interface ClassData {
+  members: Member[];
+  subjects: Subject[];
+  rooms: Room[];
+  favorites: string[];
+}
+
+export type Size = 'full' | 'thumb';
+
+/**
+ * Tout ce que l'appli demande au serveur. Deux versions : supabase.ts (réelle)
+ * et demo.ts (mode essai). Pour passer les photos chez Cloudflare R2, seules
+ * upload, download et purge changent.
+ */
+export interface Backend {
+  currentUser(): Promise<Me | null>;
+  onSignedOut(cb: () => void): void;
+  signUp(pseudo: string, password: string, name: string): Promise<Me>;
+  signIn(pseudo: string, password: string): Promise<Me>;
+  signInGoogle(): Promise<void>;
+  signOut(): Promise<void>;
+  useResetCode(pseudo: string, code: string, password: string): Promise<boolean>;
+  changePassword(password: string): Promise<void>;
+  renameMe(name: string): Promise<void>;
+
+  myClasses(): Promise<MyClass[]>;
+  classPreview(code: string): Promise<string | null>;
+  createClass(name: string, school: string, subjects: string[]): Promise<string>;
+  joinClass(code: string): Promise<string>;
+  leaveClass(classId: string): Promise<void>;
+  renameClass(classId: string, name: string, school: string): Promise<void>;
+  renewCode(classId: string): Promise<string>;
+  setRole(classId: string, userId: string, role: Role): Promise<void>;
+  setExcluded(classId: string, userId: string, excluded: boolean): Promise<void>;
+  createResetCode(classId: string, userId: string): Promise<string>;
+
+  classData(classId: string): Promise<ClassData>;
+  classBytes(classId: string): Promise<number>;
+  saveSubject(classId: string, s: Subject, isNew: boolean): Promise<void>;
+  deleteSubject(id: string): Promise<void>;
+  createRoom(classId: string, r: RoomDraft): Promise<void>;
+  updateRoom(r: RoomDraft): Promise<void>;
+  archiveRoom(id: string, archived: boolean): Promise<void>;
+  deleteRoom(id: string): Promise<void>;
+
+  photos(roomId: string): Promise<Photo[]>;
+  photosByIds(classId: string, ids: string[]): Promise<Photo[]>;
+  trash(classId: string): Promise<Photo[]>;
+  upload(classId: string, id: string, size: Size, blob: Blob): Promise<void>;
+  download(classId: string, id: string, size: Size): Promise<Blob>;
+  addPhoto(classId: string, p: PhotoDraft): Promise<void>;
+  arrange(ids: string[], change: { roomId?: string; takenOn?: string; position?: number }): Promise<void>;
+  trashPhotos(ids: string[]): Promise<number>;
+  restorePhotos(ids: string[]): Promise<number>;
+  /** Efface pour de bon, fichiers compris. Seulement depuis la corbeille. */
+  purge(classId: string, ids: string[]): Promise<void>;
+  discardUpload(classId: string, id: string): Promise<void>;
+  setFavorite(photoId: string, on: boolean): Promise<void>;
+}
