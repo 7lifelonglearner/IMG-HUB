@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Size } from '../backend/types';
+import type { Photo, Size } from '../backend/types';
 import { backend, classId } from '../store';
 import { getUrl, retryTick } from '../lib/photos';
 import { pendingBlobs } from '../lib/outbox';
@@ -67,4 +67,33 @@ export function PendingPicture({ id, alt }: { id: string; alt: string }) {
     };
   }, [id]);
   return <span class="pic">{url && <img src={url} alt={alt} draggable={false} />}</span>;
+}
+
+/**
+ * Vidéo publiée : lue en flux depuis un lien signé valable une heure, jamais
+ * mise en cache entière (trop lourde). L'image de la vignette sert d'affiche.
+ */
+export function VideoPlayer({ p, alt }: { p: Photo; alt: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const tick = retryTick.value;
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    setFailed(false);
+    backend.videoUrl(classId.value!, p).then(
+      (u) => {
+        if (u.startsWith('blob:')) made = u;
+        if (alive) setUrl(u);
+        else if (made) URL.revokeObjectURL(made);
+      },
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [p.id, tick]);
+  if (failed) return <span class="pic-off video-off" role="img" aria-label={`${alt} (impossible de la charger, vérifie ta connexion)`}><Icon name="offline" /></span>;
+  return url ? <video class="player" src={url} controls playsInline preload="metadata" aria-label={alt} /> : null;
 }

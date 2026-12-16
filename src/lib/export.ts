@@ -10,14 +10,25 @@ export interface Ready {
   missing: number;
 }
 
-const blobOf = (id: string) => getBlob(backend, classId.value!, id, 'full');
+/** Une vidéo passe par son lien de lecture : elle n'est jamais gardée en cache. */
+const blobOf = async (p: Photo): Promise<Blob> => {
+  if (p.media !== 'video') return getBlob(backend, classId.value!, p.id, 'full');
+  const url = await backend.videoUrl(classId.value!, p);
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.blob();
+  } finally {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+};
 
 /** Récupère les originaux, en gardant l'ordre. Ceux qui manquent sont comptés, pas ignorés en silence. */
 async function fetchAll(photos: Photo[], progress: (done: number) => void, stop: () => boolean) {
   const out: (Blob | null)[] = [];
   for (const p of photos) {
     if (stop()) return null;
-    out.push(await blobOf(p.id).catch(() => null));
+    out.push(await blobOf(p).catch(() => null));
     progress(out.length);
   }
   return out;
@@ -51,8 +62,12 @@ export async function makePdf(
 export async function makeFiles(photos: Photo[], progress: (done: number) => void, stop: () => boolean): Promise<Ready | null> {
   const blobs = await fetchAll(photos, progress, stop);
   if (!blobs) return null;
-  const files = blobs.flatMap((b, i) => b
-    ? [new File([b], `${fileName(roomById(photos[i].roomId)?.name ?? 'Photo')} ${photos[i].takenOn} ${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' })] : []);
+  const files = blobs.flatMap((b, i) => {
+    if (!b) return [];
+    const p = photos[i], type = p.media === 'video' ? p.mime ?? 'video/mp4' : 'image/jpeg';
+    const ext = type === 'video/webm' ? 'webm' : type === 'video/mp4' ? 'mp4' : 'jpg';
+    return [new File([b], `${fileName(roomById(p.roomId)?.name ?? 'Photo')} ${p.takenOn} ${String(i + 1).padStart(2, '0')}.${ext}`, { type })];
+  });
   return { files, missing: photos.length - files.length };
 }
 

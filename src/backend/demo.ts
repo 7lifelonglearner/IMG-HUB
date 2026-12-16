@@ -207,10 +207,13 @@ export class DemoBackend implements Backend {
   async download(_c: string, id: string, size: Size) {
     await this.ready;
     const buf = await (await this.d).get('files', `${size}/${id}`);
-    if (buf) return new Blob([buf], { type: 'image/jpeg' });
+    if (buf) return new Blob([buf], { type: (size === 'full' && this.s.photos.find((x) => x.id === id)?.mime) || 'image/jpeg' });
     const p = this.s.photos.find((x) => x.id === id);
     if (p?.board === undefined) throw new AppError('Cette photo n’existe plus.', 'refus', 'ABSENT');
     return (await fetch(boards[p.board].src)).blob();
+  }
+  async videoUrl(c: string, p: Photo) {
+    return URL.createObjectURL(await this.download(c, p.id, 'full'));
   }
   async addPhoto(_c: string, p: PhotoDraft) {
     await this.act(() => {

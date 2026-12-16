@@ -3,12 +3,16 @@ import { config, appUrl } from '../config';
 import { AppError, OFFLINE, fromCode } from '../lib/errors';
 import { pseudoOf } from '../lib/text';
 import type {
-  Backend, ClassData, Note, NoteDraft, PushTarget, Slot, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject,
+  Backend, ClassData, Note, NoteDraft, PushTarget, Slot, Me, Member, MyClass, Photo, PhotoDraft, Role, Room, RoomDraft, Size, Subject, VideoMime,
 } from './types';
 
 // Les comptes à pseudo ont une adresse fictive : .invalid est réservé et n'existe jamais.
 const mail = (pseudo: string) => `${pseudoOf(pseudo)}@img-hub.invalid`;
-const path = (classId: string, id: string, size: Size) => `${classId}/${id}${size === 'thumb' ? '.min' : ''}.jpg`;
+const ext = (mime?: string | null) => (mime === 'video/mp4' ? '.mp4' : mime === 'video/webm' ? '.webm' : '.jpg');
+/** <classe>/<id>.jpg (ou .mp4, .webm pour une vidéo) et sa miniature <classe>/<id>.min.jpg. */
+const path = (classId: string, id: string, size: Size, mime?: string | null) => `${classId}/${id}${size === 'thumb' ? '.min.jpg' : ext(mime)}`;
+/** Tous les fichiers possibles d'un élément : effacer un fichier absent n'est pas une erreur. */
+const allPaths = (classId: string, id: string) => ['.jpg', '.min.jpg', '.mp4', '.webm'].map((e) => `${classId}/${id}${e}`);
 
 interface RawError { message?: string; code?: string; status?: number | string; statusCode?: string; name?: string }
 
@@ -55,7 +59,10 @@ export function translate(raw: unknown, httpStatus?: number): AppError {
     return new AppError('Ta session a expiré. Reconnecte-toi.', 'session');
   }
   if (/row-level security/i.test(msg)) return new AppError('Tu n’as pas le droit de faire ça.', 'refus', 'DROIT');
-  if (status === 413 || /exceeded the maximum/i.test(msg)) return new AppError('Photo trop lourde.');
+  if (status === 413 || /exceeded the maximum/i.test(msg)) return new AppError('Fichier trop lourd pour le serveur.');
+  if (/mime type .* is not supported/i.test(msg)) {
+    return new AppError('La base n’accepte pas encore les vidéos : un délégué doit appliquer le fichier _v3_videos.sql (voir MISE-EN-LIGNE.md).');
+  }
   if (status >= 500 || status === 408) {
     return new AppError('Le serveur ne répond pas pour l’instant. Nouvel essai bientôt.', 'reseau');
   }
@@ -79,6 +86,7 @@ const toPhoto = (r: Record<string, any>): Photo => ({
   id: r.id, roomId: r.room_id, authorId: r.author_id, takenOn: r.taken_on, position: r.position,
   width: r.width, height: r.height, bytes: r.bytes, createdAt: r.created_at,
   deletedAt: r.deleted_at, deletedBy: r.deleted_by,
+  media: r.media ?? 'photo', mime: r.mime ?? null, duration: r.duration ?? null,
 });
 const toNote = (n: Record<string, any>): Note => ({
   id: n.id, kind: n.kind, photoId: n.photo_id, roomId: n.room_id, body: n.body, authorId: n.author_id,
@@ -274,8 +282,9 @@ export class SupabaseBackend implements Backend {
     return rows.map(toPhoto);
   }
   async upload(classId: string, id: string, size: Size, blob: Blob) {
+    const type = size === 'full' && blob.type.startsWith('video/') ? blob.type : 'image/jpeg';
     const { error } = await this.sb.storage.from('photos')
-      .upload(path(classId, id, size), blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
+      .upload(path(classId, id, size, type), blob, { contentType: type, cacheControl: '31536000' })
       .catch((e) => ({ error: e }));
     if (error) {
       const t = translate(error);
@@ -290,10 +299,19 @@ export class SupabaseBackend implements Backend {
       return this.fromDrive(id);
     }
   }
-  /** Photo ancienne : l'original n'est plus que dans le Drive (voir drive/Code.gs). */
-  private async fromDrive(id: string): Promise<Blob> {
+  async videoUrl(classId: string, p: Photo) {
+    try {
+      const r = await ok<{ signedUrl: string }>(this.sb.storage.from('photos').createSignedUrl(path(classId, p.id, 'full', p.mime), 3600));
+      return r.signedUrl;
+    } catch (e) {
+      if (!(e instanceof AppError) || e.code !== 'ABSENT' || !config.drive) throw e;
+      return URL.createObjectURL(await this.fromDrive(p.id, p.mime ?? 'video/mp4'));
+    }
+  }
+  /** Photo ou vidéo ancienne : l'original n'est plus que dans le Drive (voir drive/Code.gs). */
+  private async fromDrive(id: string, type: VideoMime | 'image/jpeg' = 'image/jpeg'): Promise<Blob> {
     const { data } = await this.sb.auth.getSession();
-    let answer: { ok: boolean; image?: string };
+    let answer: { ok: boolean; image?: string; type?: string };
     try {
       // text/plain : Google Apps Script ne répond pas aux requêtes de contrôle CORS
       const r = await fetch(config.drive, {
@@ -307,12 +325,14 @@ export class SupabaseBackend implements Backend {
     }
     if (!answer.ok || !answer.image) throw new AppError('Photo introuvable dans le Drive de la classe.', 'refus', 'ABSENT');
     const bytes = Uint8Array.from(atob(answer.image), (c) => c.charCodeAt(0));
-    return new Blob([bytes], { type: 'image/jpeg' });
+    return new Blob([bytes], { type: answer.type ?? type });
   }
   async addPhoto(classId: string, p: PhotoDraft) {
     await ok(this.sb.from('photos').insert({
       id: p.id, class_id: classId, room_id: p.roomId, taken_on: p.takenOn, position: p.position,
       width: p.width, height: p.height, bytes: p.bytes,
+      // Colonnes ajoutées par la v3 : une photo s'en passe, pour marcher aussi sur une base pas encore à jour
+      ...(p.media === 'video' && { media: 'video', mime: p.mime, duration: p.duration }),
     }));
   }
   async arrange(ids: string[], change: { roomId?: string; takenOn?: string; position?: number }) {
@@ -338,12 +358,12 @@ export class SupabaseBackend implements Backend {
     for (let i = 0; i < ids.length; i += 50) {
       const part = ids.slice(i, i + 50);
       // Les fichiers d'abord : si la suite échoue, la ligne reste et on recommence.
-      await ok(this.sb.storage.from('photos').remove(part.flatMap((id) => [path(classId, id, 'full'), path(classId, id, 'thumb')])));
+      await ok(this.sb.storage.from('photos').remove(part.flatMap((id) => allPaths(classId, id))));
       await ok(this.sb.from('photos').delete().in('id', part));
     }
   }
   async discardUpload(classId: string, id: string) {
-    await ok(this.sb.storage.from('photos').remove([path(classId, id, 'full'), path(classId, id, 'thumb')]));
+    await ok(this.sb.storage.from('photos').remove(allPaths(classId, id)));
   }
   async setFavorite(photoId: string, on: boolean) {
     if (!on) return void (await ok(this.sb.from('favorites').delete().eq('photo_id', photoId)));

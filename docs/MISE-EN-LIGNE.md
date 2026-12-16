@@ -5,7 +5,7 @@ Compte une demi-heure, sur PC. Aucune carte bancaire n'est demandée.
 ## 1. Créer la base sur Supabase
 
 1. Sur [supabase.com](https://supabase.com), crée un compte puis un projet **img-hub**. Région conseillée : Europe de l'Ouest (Paris), la plus proche du Sénégal. Garde le mot de passe de la base de côté.
-2. Ouvre **SQL Editor**, colle tout le fichier [`supabase/migrations/20261216130000_v1.sql`](../supabase/migrations/20261216130000_v1.sql), puis **Run**. Le message attendu est « Success. No rows returned ». Recommence ensuite avec [`20261216160000_v2.sql`](../supabase/migrations/20261216160000_v2.sql), **dans cet ordre**.
+2. Ouvre **SQL Editor**, colle tout le fichier [`supabase/migrations/20261216130000_v1.sql`](../supabase/migrations/20261216130000_v1.sql), puis **Run**. Le message attendu est « Success. No rows returned ». Recommence ensuite avec [`20261216160000_v2.sql`](../supabase/migrations/20261216160000_v2.sql), puis [`20261216190000_v3_videos.sql`](../supabase/migrations/20261216190000_v3_videos.sql), **dans cet ordre**.
 3. Va dans **Authentication > Sign In / Providers > Email** :
    - désactive **Confirm email** (les étudiants ont un pseudo, pas d'e-mail, donc rien à confirmer) ;
    - mets la longueur minimale du mot de passe à **8**.
@@ -77,6 +77,8 @@ Page **Classe > Emploi du temps**, une seule fois. Pendant un cours, l'appli pro
 | « Le serveur ne répond pas » pour tout le monde | Le projet est peut-être en pause : tableau de bord Supabase, **Restore project**. |
 | Page blanche, ou message « Réglage à corriger » | **Settings > Pages > Source** est resté sur « Deploy from a branch » : choisis **GitHub Actions**, puis relance « Vérifier et publier ». |
 | « La base n'est pas à jour » | Le fichier `_v2.sql` n'a pas été collé (étape 1.2). |
+| « La base n'accepte pas encore les vidéos » | Le fichier `_v3_videos.sql` n'a pas été collé (étape 1.2). Les photos marchent sans lui. |
+| L'espace Supabase se remplit vite | Les vidéos pèsent environ 6,5 Mo par minute. Branche la copie Drive (section plus bas) : au-delà de 700 Mo, les anciens originaux partent dans le Drive. |
 | La publication échoue à l'étape « publier » | Étape 3.1 oubliée. |
 | Un étudiant a oublié son mot de passe | Page Classe, son nom, **Code de secours**. |
 | Les délégués ont tous perdu leur accès | SQL Editor : `update public.memberships set role = 'delegue' where user_id = (select id from public.profiles where pseudo = 'ton.pseudo');` |

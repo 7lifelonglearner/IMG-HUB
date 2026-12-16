@@ -93,15 +93,16 @@ async function send(backend: Backend, item: OutItem) {
   }
   const blobs = await pendingBlobs(item.id);
   if (!blobs) throw new AppError('L’image a disparu du téléphone (stockage effacé).');
-  const full = jpg(blobs.full), thumb = jpg(blobs.thumb);
+  const video = item.photo!.media === 'video';
+  const full = video ? new Blob([blobs.full], { type: item.photo!.mime! }) : jpg(blobs.full), thumb = jpg(blobs.thumb);
   await backend.upload(item.classId, item.id, 'thumb', thumb);
   await backend.upload(item.classId, item.id, 'full', full);
   await backend.addPhoto(item.classId, item.photo!).catch((e) => {
     if (e.code !== 'DOUBLON') throw e;
   });
-  // L'auteur n'a pas à retélécharger sa propre photo
+  // L'auteur n'a pas à retélécharger sa propre photo. Une vidéo, trop lourde, n'est pas gardée.
   await store(item.id, 'thumb', thumb);
-  await store(item.id, 'full', full);
+  if (!video) await store(item.id, 'full', full);
 }
 
 const DELAYS = [5, 15, 30, 60, 120];

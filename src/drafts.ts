@@ -6,8 +6,9 @@ import { AppError, messageOf } from './lib/errors';
 import { go } from './lib/route';
 import { enqueuePhotos, enqueueRoom } from './lib/outbox';
 import { classId, me, roomById, send, toast } from './store';
-import type { RoomDraft } from './backend/types';
-import { plural } from './lib/text';
+import type { Media, RoomDraft, VideoMime } from './backend/types';
+import { isoDay } from './lib/dates';
+import { countLabel, isHevc, isVideoFile, probe, verdict, videoMime } from './lib/video';
 import { offerPush } from './lib/push';
 
 /**
@@ -21,8 +22,14 @@ export interface Draft extends Prepared {
   url: string;
   /** Avant redressement, pour revenir en arrière tant que la photo n'est pas publiée. */
   original?: ArrayBuffer;
+  /** Vidéo : full contient le fichier vidéo, thumb son image de couverture. */
+  media?: Media;
+  mime?: VideoMime;
+  duration?: number;
 }
 export const drafts = signal<Draft[]>([]);
+/** Vidéos choisies trop lourdes : à alléger après un appui (Safari ne lit le son qu'après un geste). */
+export const heavy = signal<{ file: File; duration: number; hevc: boolean }[]>([]);
 export const preparing = signal(0);
 /** Salon choisi pour le prochain envoi. */
 export const target = signal<string | null>(null);
@@ -47,10 +54,12 @@ export async function addFiles(files: File[], fromGallery: boolean) {
   // Une à la fois : deux photos de 12 mégapixels décodées ensemble peuvent saturer un petit téléphone
   for (const file of files) {
     try {
+      if (isVideoFile(file)) {
+        await addVideoFile(file);
+        continue;
+      }
       const p = await prepare(file, fromGallery);
-      const d: Draft = { ...p, id: crypto.randomUUID(), rank: Math.max(Date.now(), (drafts.value.at(-1)?.rank ?? 0) + 1), url: url(p.thumb) };
-      await save(d);
-      drafts.value = [...drafts.value, d];
+      await keepDraft({ ...p, id: crypto.randomUUID(), rank: 0, url: '' });
     } catch (e) {
       problems.push(isFull(e) ? 'Le téléphone n’a plus de place. Publie ou libère de l’espace.' : messageOf(e));
     } finally {
@@ -60,6 +69,41 @@ export async function addFiles(files: File[], fromGallery: boolean) {
   if (problems.length) toast(problems.length > 1 ? `${problems.length} images ignorées. ${problems[0]}` : problems[0]);
 }
 const isFull = (e: unknown) => e instanceof DOMException && e.name === 'QuotaExceededError';
+
+async function keepDraft(d: Draft) {
+  const next = { ...d, rank: Math.max(Date.now(), (drafts.value.at(-1)?.rank ?? 0) + 1), url: url(d.thumb) };
+  await save(next);
+  drafts.value = [...drafts.value, next];
+}
+
+/** Vidéo choisie dans la galerie ou filmée avec l'appareil du téléphone. */
+async function addVideoFile(file: File) {
+  const mime = videoMime(file.type, file.name);
+  const info = await probe(file);
+  const hevc = mime === 'video/mp4' && (await isHevc(file));
+  const v = verdict(file.size, info.duration, hevc);
+  if (typeof v === 'object') throw new AppError(v.message);
+  if (v === 'alleger' || !mime) {
+    heavy.value = [...heavy.value, { file, duration: info.duration, hevc }];
+    return;
+  }
+  await addVideo(new Blob([file], { type: mime }), info.duration, file.lastModified);
+}
+
+/** Vidéo prête à partir : filmée dans l'appli, allégée, ou déjà assez légère. */
+export async function addVideo(blob: Blob, duration?: number, at = Date.now()) {
+  const mime = videoMime(blob.type);
+  if (!mime) throw new AppError('Format de vidéo inconnu.');
+  const info = await probe(blob, duration);
+  await keepDraft({
+    id: crypto.randomUUID(), rank: 0, url: '', media: 'video', mime, duration: Math.round(info.duration * 10) / 10,
+    full: await blob.arrayBuffer(), thumb: info.thumb, width: info.width, height: info.height,
+    takenOn: isoDay(new Date(at)), takenAt: at,
+  });
+}
+
+/** « 3 photos et 1 vidéo » */
+export { countLabel };
 
 export async function removeDraft(id: string) {
   const d = drafts.value.find((x) => x.id === id);
@@ -81,7 +125,7 @@ const draft = (id: string) => drafts.value.find((x) => x.id === id);
 
 export async function rotateDraft(id: string) {
   const d = draft(id);
-  if (!d) return;
+  if (!d || d.media === 'video') return;
   // L'original tourne aussi : sinon « revenir » rendrait une photo couchée
   const original = d.original && (await rotate({ full: d.original })).full;
   await replace(d, { ...(await rotate(d)), original });
@@ -89,7 +133,7 @@ export async function rotateDraft(id: string) {
 /** Repart toujours de l'original : recommencer un réglage ne dégrade pas la photo. */
 export async function adjustDraft(id: string, corners: Corners | null, contrast: boolean) {
   const d = draft(id);
-  if (!d) return;
+  if (!d || d.media === 'video') return;
   const original = d.original ?? d.full;
   await replace(d, { ...(await adjust(original, corners, contrast)), original });
 }
@@ -128,14 +172,17 @@ export async function publish() {
   await enqueuePhotos(me.value!.id, classId.value!, list.map((d, i) => ({
     id: d.id, roomId: room.id, takenOn: d.takenOn, position: base + i, width: d.width, height: d.height,
     bytes: d.full.byteLength + d.thumb.byteLength, full: d.full, thumb: d.thumb,
+    ...(d.media === 'video' && { media: 'video' as const, mime: d.mime, duration: d.duration }),
   })), list.map((d) => d.id));
   drafts.value = [];
   list.forEach((d) => URL.revokeObjectURL(d.url));
   await kvSet('dernier-salon', { id: room.id, at: Date.now() });
   send();
+  const what = countLabel(list), one = list.length === 1;
+  const sent = one ? 'publiée' : 'publiées';
   toast(navigator.onLine
-    ? `${plural(list.length, 'photo publiée', 'photos publiées')} dans « ${room.name} ».`
-    : `Pas de réseau : ${plural(list.length, 'photo partira', 'photos partiront')} dès que tu captes.`);
+    ? `${what} ${sent} dans « ${room.name} ».`
+    : `Pas de réseau : ${what} ${one ? 'partira' : 'partiront'} dès que tu captes.`);
   go(`#/salon/${room.id}`, true);
   void offerPush();
 }
