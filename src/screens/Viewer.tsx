@@ -4,7 +4,8 @@ import { attempt, backend, data, isDelegate, me, personName, reload, roomById, r
 import { longDay } from '../lib/dates';
 import { back, go } from '../lib/route';
 import { Icon } from '../ui/Icon';
-import { Picture } from '../ui/Picture';
+import { Picture, VideoPlayer } from '../ui/Picture';
+import { spoken } from '../lib/video';
 import { Toasts } from '../ui/bits';
 import { ask, Sheet } from '../ui/Sheet';
 import { ExportSheet } from '../ui/ExportSheet';
@@ -39,13 +40,13 @@ export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base
     if (!(await attempt(() => backend.setFavorite(p.id, !favorite)))) data.value = before;
   };
   const remove = async () => {
-    if (!(await ask({ title: 'Supprimer cette photo ?', body: 'Elle reste 30 jours dans la corbeille de la classe, puis elle est effacée.', action: 'Supprimer', danger: true }))) return;
+    if (!(await ask({ title: p.media === 'video' ? 'Supprimer cette vidéo ?' : 'Supprimer cette photo ?', body: 'Elle reste 30 jours dans la corbeille de la classe, puis elle est effacée.', action: 'Supprimer', danger: true }))) return;
     if (!(await attempt(() => backend.trashPhotos([p.id])))) return;
     const next = photos[index + 1] ?? photos[index - 1];
     if (next) go(`${base}/${next.id}`, true);
     else back(base);
     await reload(p.roomId);
-    toast('Photo supprimée.', { label: 'Annuler', run: () => void attempt(async () => { await backend.restorePhotos([p.id]); await reload(p.roomId); }) });
+    toast(p.media === 'video' ? 'Vidéo supprimée.' : 'Photo supprimée.', { label: 'Annuler', run: () => void attempt(async () => { await backend.restorePhotos([p.id]); await reload(p.roomId); }) });
   };
   /** Échange de place avec la voisine du même jour. */
   const swap = async (by: -1 | 1) => {
@@ -77,7 +78,9 @@ export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base
           const x = photos[index + o];
           return (
             <div class="slide" key={x?.id ?? `vide${o}`} data-slide={o} style={{ '--o': o }} aria-hidden={o !== 0}>
-              {x && <><Picture id={x.id} alt="" /><Picture id={x.id} size="full" alt={`Photo ${index + o + 1} sur ${photos.length}, de ${personName(x.authorId)}, ${longDay(x.takenOn)}`} /></>}
+              {x && (x.media === 'video'
+                ? <><Picture id={x.id} alt="" />{o === 0 && <VideoPlayer p={x} alt={`Vidéo ${index + 1} sur ${photos.length}, ${spoken(x.duration ?? 0)}, de ${personName(x.authorId)}, ${longDay(x.takenOn)}`} />}</>
+                : <><Picture id={x.id} alt="" /><Picture id={x.id} size="full" alt={`Photo ${index + o + 1} sur ${photos.length}, de ${personName(x.authorId)}, ${longDay(x.takenOn)}`} /></>)}
             </div>
           );
         })}
@@ -109,7 +112,7 @@ export function Viewer({ photos, id, base }: { photos: Photo[]; id: string; base
               <button type="button" disabled={!canSwap(-1)} onClick={() => { setOpen(null); void swap(-1); }}><Icon name="back" />Placer avant la précédente</button>
               <button type="button" disabled={!canSwap(1)} onClick={() => { setOpen(null); void swap(1); }}><Icon name="next" />Placer après la suivante</button>
             </>}
-            {editable && <button type="button" class="danger-text" onClick={() => { setOpen(null); void remove(); }}><Icon name="trash" />Supprimer la photo</button>}
+            {editable && <button type="button" class="danger-text" onClick={() => { setOpen(null); void remove(); }}><Icon name="trash" />{p.media === 'video' ? 'Supprimer la vidéo' : 'Supprimer la photo'}</button>}
           </div>
         </Sheet>
       )}
@@ -162,6 +165,8 @@ function gestures(el: HTMLDivElement, nav: Nav, tap: () => void) {
 
   const down = (e: PointerEvent) => {
     if (e.button) return;
+    // Les commandes de la vidéo (lecture, barre de temps) gardent leurs gestes
+    if ((e.target as Element).closest('video')) return;
     el.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 1) { from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; moved = false; }
@@ -216,6 +221,7 @@ function gestures(el: HTMLDivElement, nav: Nav, tap: () => void) {
     }
   };
   const wheel = (e: WheelEvent) => {
+    if ((e.target as Element).closest('video')) return;
     e.preventDefault();
     zoomAt(e.clientX, e.clientY, z * Math.exp(-e.deltaY / 300));
   };

@@ -16,7 +16,7 @@ registerRoute(
     const form = await request.formData();
     const d = await db();
     for (const f of form.getAll('photos')) {
-      if (!(f instanceof File) || !f.type.startsWith('image/')) continue;
+      if (!(f instanceof File) || !/^(image|video)\//.test(f.type)) continue;
       await d.add('shared', { name: f.name, type: f.type, modified: f.lastModified, data: await f.arrayBuffer() });
     }
     return Response.redirect(new URL('./#/photographier', self.registration.scope).href, 303);

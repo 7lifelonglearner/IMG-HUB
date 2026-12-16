@@ -40,7 +40,7 @@ export default defineConfig({
           action: './partage',
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'photos', accept: ['image/*'] }] },
+          params: { files: [{ name: 'photos', accept: ['image/*', 'video/*'] }] },
         },
       },
     }),

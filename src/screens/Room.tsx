@@ -21,6 +21,7 @@ import { RoomPicker } from './RoomPicker';
 import { MissingSheet, Requests } from './Notes';
 import { keep, keptIds, unkeep } from '../lib/photos';
 import { messageOf } from '../lib/errors';
+import { clock, spoken } from '../lib/video';
 
 type Open = 'menu' | 'modifier' | 'pdf' | 'deplacer' | 'date' | 'partager' | 'manque' | 'garder' | null;
 
@@ -34,7 +35,9 @@ export function RoomPage({ id }: { id: string }) {
 
   const [kept, setKept] = useState<Set<string>>(new Set());
   useEffect(() => { void loadRoom(id); void loadNotes(id); void keptIds().then(setKept); }, [id]);
-  const keptHere = (photos ?? []).filter((p) => kept.has(p.id)).length;
+  // Les vidéos ne se téléchargent pas pour le hors connexion : trop lourdes
+  const stills = (photos ?? []).filter((p) => p.media !== 'video');
+  const keptHere = stills.filter((p) => kept.has(p.id)).length;
 
   const authors = useMemo(() => [...new Set((photos ?? []).map((p) => p.authorId))], [photos]);
   const shown = useMemo(() => (photos ?? []).filter((p) => !author || p.authorId === author), [photos, author]);
@@ -101,7 +104,7 @@ export function RoomPage({ id }: { id: string }) {
         <p>
           <i class={`dot c${subject?.color ?? 8}`} />{subject?.name}, {kindLabel(room.kind)}{room.teacher ? `, ${room.teacher}` : ''}
         </p>
-        {photos && keptHere > 0 && <p class="note">{keptHere === photos.length ? 'Disponible hors connexion.' : `Hors connexion : ${keptHere} sur ${photos.length}. Complète depuis le menu.`}</p>}
+        {photos && keptHere > 0 && <p class="note">{keptHere === stills.length ? (stills.length < photos.length ? 'Photos disponibles hors connexion, les vidéos demandent du réseau.' : 'Disponible hors connexion.') : `Hors connexion : ${keptHere} photos sur ${stills.length}. Complète depuis le menu.`}</p>}
         {room.archived && <p class="note">Salon archivé : on peut le consulter, mais plus y ajouter de photos.</p>}
       </div>
 
@@ -157,7 +160,7 @@ export function RoomPage({ id }: { id: string }) {
             {shown.length > 0 && <button type="button" onClick={() => { setOpen(null); setSelected(new Set()); }}><Icon name="check" />Choisir des photos</button>}
             {shown.length > 0 && <button type="button" onClick={() => setOpen('pdf')}><Icon name="pdf" />Exporter en PDF</button>}
             {!room.archived && <button type="button" onClick={() => { setOpen(null); pick('gallery', id); }}><Icon name="gallery" />Importer depuis la galerie</button>}
-            {!!photos?.length && keptHere < photos.length && <button type="button" onClick={() => setOpen('garder')}><Icon name="download" />Télécharger pour lire hors connexion</button>}
+            {stills.length > 0 && keptHere < stills.length && <button type="button" onClick={() => setOpen('garder')}><Icon name="download" />Télécharger pour lire hors connexion</button>}
             {keptHere > 0 && <button type="button" onClick={() => { setOpen(null); void attempt(async () => { await unkeep(photos!.map((p) => p.id)); setKept(await keptIds()); toast('Place libérée sur ce téléphone.'); }); }}><Icon name="close" />Retirer du téléphone</button>}
             <button type="button" onClick={() => setOpen('manque')}><Icon name="comment" />Il manque une photo</button>
             <button type="button" onClick={() => {
@@ -185,7 +188,7 @@ export function RoomPage({ id }: { id: string }) {
         </Sheet>
       )}
       {open === 'manque' && <MissingSheet roomId={id} onClose={() => setOpen(null)} />}
-      {open === 'garder' && <KeepSheet photos={photos!} onClose={() => { setOpen(null); void keptIds().then(setKept); }} />}
+      {open === 'garder' && <KeepSheet photos={stills} onClose={() => { setOpen(null); void keptIds().then(setKept); }} />}
       {open === 'modifier' && <RoomForm room={room} onClose={() => setOpen(null)} />}
       {open === 'pdf' && <ExportSheet roomId={id} photos={shown} onClose={() => setOpen(null)} />}
       {open === 'partager' && <ExportSheet photos={chosen} onClose={() => setOpen(null)} />}
@@ -217,12 +220,12 @@ function Cell({ p, index, total, selected, toggle, start, roomId }: {
   p: Photo; index: number; total: number; selected: Set<string> | null; toggle(id: string): void; start(): void; roomId: string;
 }) {
   const notes = (roomNotes.value[roomId] ?? []).filter((n) => n.photoId === p.id);
-  const label = `Photo ${index + 1} sur ${total}, de ${personName(p.authorId)}`;
+  const label = `${p.media === 'video' ? `Vidéo de ${spoken(p.duration ?? 0)}` : 'Photo'} ${index + 1} sur ${total}, de ${personName(p.authorId)}`;
   if (selected) {
     const on = selected.has(p.id);
     return (
       <button type="button" class="cell" aria-pressed={on} aria-label={label} onClick={() => toggle(p.id)}>
-        <Picture id={p.id} alt="" /><span class="tick">{on && <Icon name="check" />}</span>
+        <Picture id={p.id} alt="" />{p.media === 'video' && <span class="duree"><Icon name="play" filled />{clock(p.duration ?? 0)}</span>}<span class="tick">{on && <Icon name="check" />}</span>
       </button>
     );
   }
@@ -237,6 +240,7 @@ function Cell({ p, index, total, selected, toggle, start, roomId }: {
       onContextMenu={(e) => e.preventDefault()}
       onClick={(e) => held && e.preventDefault()}>
       <Picture id={p.id} alt="" />
+      {p.media === 'video' && <span class="duree"><Icon name="play" filled />{clock(p.duration ?? 0)}</span>}
       {notes.some((n) => n.kind === 'illisible' && !n.resolved) ? <span class="flou">Illisible</span>
         : notes.some((n) => n.kind === 'commentaire') && <span class="badge"><Icon name="comment" /></span>}
     </a>

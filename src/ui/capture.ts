@@ -5,11 +5,11 @@ import { addFiles, target } from '../drafts';
  * plutôt que par la caméra du navigateur : les web apps installées sur iPhone
  * redemandent l'autorisation ou figent l'image.
  */
-export function pick(source: 'camera' | 'gallery', roomId?: string) {
+export function pick(source: 'camera' | 'video' | 'gallery', roomId?: string) {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/*';
-  if (source === 'camera') input.setAttribute('capture', 'environment');
+  input.accept = source === 'camera' ? 'image/*' : source === 'video' ? 'video/*' : 'image/*,video/*';
+  if (source !== 'gallery') input.setAttribute('capture', 'environment');
   else input.multiple = true;
   // Rattaché à la page : sinon Safari peut l'oublier pendant la prise de vue
   input.hidden = true;

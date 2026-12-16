@@ -60,6 +60,10 @@ export interface Room extends RoomDraft {
   coverId: string | null;
 }
 
+export type Media = 'photo' | 'video';
+export type VideoMime = 'video/mp4' | 'video/webm';
+
+/** Une vidéo est une « photo » avec media = 'video' : même rangement, même corbeille, même copie Drive. */
 export interface PhotoDraft {
   id: string;
   roomId: string;
@@ -68,6 +72,11 @@ export interface PhotoDraft {
   width: number;
   height: number;
   bytes: number;
+  media?: Media;
+  /** Vidéos seulement. */
+  mime?: VideoMime | null;
+  /** Vidéos seulement, en secondes. */
+  duration?: number | null;
 }
 
 export interface Photo extends PhotoDraft {
@@ -146,6 +155,8 @@ export interface Backend {
   trash(classId: string): Promise<Photo[]>;
   upload(classId: string, id: string, size: Size, blob: Blob): Promise<void>;
   download(classId: string, id: string, size: Size): Promise<Blob>;
+  /** Adresse à donner au lecteur vidéo. Lue au fil de l'eau, jamais téléchargée d'un bloc. */
+  videoUrl(classId: string, p: Photo): Promise<string>;
   addPhoto(classId: string, p: PhotoDraft): Promise<void>;
   arrange(ids: string[], change: { roomId?: string; takenOn?: string; position?: number }): Promise<void>;
   trashPhotos(ids: string[]): Promise<number>;

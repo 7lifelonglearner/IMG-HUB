@@ -24,6 +24,13 @@ Chaque classe a ses matières (des cahiers), chaque matière a ses salons (un co
 - **Hors connexion** : un salon entier téléchargé sur le téléphone.
 - **Notifications** réglables par matière (facultatives).
 
+## Ce qu'ajoutent les vidéos
+
+- **Vidéo de 3 minutes au plus**, filmée dans l'appli ou choisie dans la galerie, pour une explication au tableau.
+- **Taille maîtrisée** : 720p, environ 6,5 Mo par minute. Une vidéo plus lourde que 25 Mo, ou une vidéo d'iPhone en HEVC (illisible sur Android), est convertie sur le téléphone avant l'envoi.
+- **Lecture en flux** dans le salon, jamais téléchargée entière pour le hors connexion. Pas de vidéo dans les PDF ; on peut l'enregistrer depuis la visionneuse.
+- **Copie Drive** : les vidéos sont copiées comme les photos.
+
 ## Mettre en ligne
 
 Suivre [docs/MISE-EN-LIGNE.md](docs/MISE-EN-LIGNE.md). Tant que Supabase n'est pas branché, l'appli tourne en **mode essai** avec une classe fictive.

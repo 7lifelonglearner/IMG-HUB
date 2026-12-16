@@ -242,6 +242,8 @@ progress::-moz-progress-bar { background: var(--pen); }
 .waiting .pic { opacity: .55; }
 .badge, .num { position: absolute; left: 5px; bottom: 5px; display: grid; place-items: center; min-width: 26px; height: 26px; border-radius: 13px; background: var(--ink); color: #fff; font-size: .875rem; }
 .badge svg { width: 17px; }
+.duree { position: absolute; right: 5px; bottom: 5px; display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 8px 0 4px; border-radius: 12px; background: rgb(0 0 0 / .72); color: #fff; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.duree svg { width: 15px; }
 .select-top { position: sticky; top: 0; z-index: 3; background: var(--desk); margin-inline: -16px; padding: 0 6px; }
 .action-bar { position: fixed; inset: auto 0 0; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; padding: 6px 8px calc(6px + var(--safe-b)); background: var(--ink); color: #fff; }
 .action-bar button { flex: 1; max-width: 140px; display: grid; justify-items: center; gap: 2px; min-height: 58px; align-content: center; font-size: .875rem; }
@@ -266,6 +268,7 @@ progress::-moz-progress-bar { background: var(--pen); }
 .date-row input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .date-row:focus-within { outline: 3px solid var(--pen); outline-offset: 2px; }
 .draft-full { width: 100%; max-height: 56dvh; object-fit: contain; background: #10131f; border-radius: 6px; }
+video.draft-full { display: block; aspect-ratio: 16 / 9; }
 .tools { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; }
 .tool { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; font-size: .9375rem; }
 
@@ -321,6 +324,9 @@ dialog::backdrop { background: rgb(16 19 45 / .5); overflow: hidden; overscroll-
 .slide .pic { position: absolute; inset: 0; background: none; transform: var(--zoom, none); }
 .slide .pic img { object-fit: contain; -webkit-user-drag: none; user-select: none; }
 .slide .pic-off { color: #9aa3c4; }
+/* La vidéo couvre l'affiche une fois chargée ; ses commandes gardent leurs gestes */
+.slide .player { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.slide .video-off { position: absolute; inset: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .smooth .slide, .smooth .pic { transition: transform .22s ease-out; }
 }
@@ -341,6 +347,13 @@ dialog::backdrop { background: rgb(16 19 45 / .5); overflow: hidden; overscroll-
 .camera-bar .icon-btn { justify-self: end; }
 .shutter { width: 72px; height: 72px; border-radius: 50%; background: #fff; border: 5px solid #000; box-shadow: 0 0 0 4px #fff; }
 .shutter:active { background: #c9d1ee; }
+.shutter.rec { display: grid; place-items: center; }
+.shutter.rec::before { content: ""; width: 44px; height: 44px; border-radius: 50%; background: #e5323e; transition: all .15s; }
+.shutter.rec.on::before { width: 26px; height: 26px; border-radius: 5px; }
+.rec-time { position: absolute; top: calc(var(--safe-t) + 12px); left: 50%; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; border-radius: 16px; background: rgb(0 0 0 / .6); color: #fff; font-variant-numeric: tabular-nums; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5323e; }
+@media (prefers-reduced-motion: no-preference) { .rec-dot { animation: rec 1s steps(2) infinite; } }
+@keyframes rec { 50% { opacity: .2; } }
 .camera-problem { position: absolute; inset: 20% 24px auto; display: grid; gap: 16px; justify-items: start; }
 .flash { position: absolute; inset: 0; background: #fff; animation: flash .25s ease-out forwards; pointer-events: none; }
 @keyframes flash { from { opacity: .8; } to { opacity: 0; } }

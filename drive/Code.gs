@@ -74,7 +74,7 @@ function traiter_(t) {
     return fini_(t, t.drive_id);
   }
   if (t.task === 'copier') {
-    var image = supabase_('GET', '/storage/v1/object/photos/' + t.class_id + '/' + t.photo_id + '.jpg');
+    var image = supabase_('GET', '/storage/v1/object/photos/' + t.class_id + '/' + t.photo_id + ext_(t));
     var copie = dossier_(t).createFile(image.setName(nom_(t)));
     return fini_(t, copie.getId());
   }
@@ -88,7 +88,7 @@ function traiter_(t) {
   if (t.task === 'liberer') {
     // Jamais d'effacement sans avoir relu la copie
     if (f.getSize() < 100) return fini_({ task: 'copier', photo_id: t.photo_id }, null);
-    supabase_('DELETE', '/storage/v1/object/photos', { prefixes: [t.class_id + '/' + t.photo_id + '.jpg'] });
+    supabase_('DELETE', '/storage/v1/object/photos', { prefixes: [t.class_id + '/' + t.photo_id + ext_(t)] });
     return fini_(t, t.drive_id);
   }
   throw new Error('Tâche inconnue');
@@ -100,9 +100,16 @@ function fini_(t, driveId) {
   });
 }
 
-/** « 14h05m12 Awa Ndiaye.jpg » : classées dans l'ordre d'envoi. */
+/** « 14h05m12 Awa Ndiaye.jpg » (ou .mp4, .webm pour une vidéo) : classées dans l'ordre d'envoi. */
 function nom_(t) {
-  return Utilities.formatDate(new Date(t.created_at), FUSEAU, "HH'h'mm'm'ss") + ' ' + t.author.replace(/[\\/:*?"<>|]/g, ' ') + '.jpg';
+  return Utilities.formatDate(new Date(t.created_at), FUSEAU, "HH'h'mm'm'ss") + ' ' + t.author.replace(/[\\/:*?"<>|]/g, ' ') + ext_(t);
+}
+
+/** Extension du fichier dans Supabase. Sans type connu, c'est une photo. */
+function ext_(t) {
+  if (t.mime === 'video/mp4') return '.mp4';
+  if (t.mime === 'video/webm') return '.webm';
+  return '.jpg';
 }
 
 function fichier_(id) {
@@ -158,14 +165,14 @@ function doPost(e) {
     var q = JSON.parse(e.postData.contents);
     if (!/^[0-9a-f-]{36}$/.test(q.photo) || typeof q.jeton !== 'string') return json_({ ok: false });
     var p = PropertiesService.getScriptProperties();
-    var r = UrlFetchApp.fetch(p.getProperty('SUPABASE_URL').replace(/\/+$/, '') + '/rest/v1/photos?select=drive_id&id=eq.' + q.photo, {
+    var r = UrlFetchApp.fetch(p.getProperty('SUPABASE_URL').replace(/\/+$/, '') + '/rest/v1/photos?select=*&id=eq.' + q.photo, {
       headers: { apikey: p.getProperty('SUPABASE_PUBLIQUE'), Authorization: 'Bearer ' + q.jeton },
       muteHttpExceptions: true
     });
     var lignes = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : [];
     var f = lignes.length && lignes[0].drive_id ? fichier_(lignes[0].drive_id) : null;
     if (!f) return json_({ ok: false });
-    return json_({ ok: true, image: Utilities.base64Encode(f.getBlob().getBytes()) });
+    return json_({ ok: true, type: lignes[0].mime || 'image/jpeg', image: Utilities.base64Encode(f.getBlob().getBytes()) });
   } catch (err) {
     console.error(err.message);
     return json_({ ok: false });
