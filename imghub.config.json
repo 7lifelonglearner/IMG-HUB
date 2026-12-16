@@ -1,6 +1,6 @@
 {
-  "supabaseUrl": "",
-  "supabaseKey": "",
+  "supabaseUrl": "https://wccukqduzocuxvhvdvpb.supabase.co",
+  "supabaseKey": "sb_publishable_iEVJsUeXHvAytgLrf7ZWfA_2L6B4NW4",
   "scriptDrive": "",
   "connexionGoogle": false
 }
